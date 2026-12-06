@@ -10,6 +10,7 @@ export { researchCron } from "./cron/research.js";
 export { replyPollCron } from "./cron/reply-poll.js";
 export { crawlCron } from "./cron/crawl.js";
 export { housekeepingCron } from "./cron/housekeeping.js";
+export { crmSyncCron } from "./cron/crm-sync.js";
 export { handleInboundSync } from "./routes/inbound-sync.js";
 export { handleDataApi } from "./routes/data-api.js";
 export { handleInboundWebhook } from "./routes/inbound-webhook.js";
@@ -30,6 +31,7 @@ import { researchCron } from "./cron/research.js";
 import { replyPollCron } from "./cron/reply-poll.js";
 import { crawlCron } from "./cron/crawl.js";
 import { housekeepingCron } from "./cron/housekeeping.js";
+import { crmSyncCron } from "./cron/crm-sync.js";
 import { CfSqlDatabase } from "./db/cf-sqlite.js";
 import { runMigrations } from "./db/migrations.js";
 import {
@@ -139,6 +141,7 @@ const CRON_NAME_MAP: Record<string, CronHandler> = {
   research: researchCron,
   reply_poll: replyPollCron,
   housekeeping: housekeepingCron,
+  crm_sync: crmSyncCron,
 };
 
 const SCHEDULE_MANIFEST = [
@@ -146,6 +149,7 @@ const SCHEDULE_MANIFEST = [
   { cron: "*/30 * * * *", name: "research", description: "Research pipeline every 30 min" },
   { cron: "*/15 * * * *", name: "reply_poll", description: "Reply poll every 15 min" },
   { cron: "0 3 * * *", name: "housekeeping", description: "Housekeeping at 03:00 UTC" },
+  { cron: "*/15 * * * *", name: "crm_sync", description: "HubSpot CRM sync every 15 min (off without HUBSPOT_ACCESS_TOKEN)" },
 ];
 
 /**

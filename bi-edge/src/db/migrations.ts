@@ -61,6 +61,22 @@ const MIGRATIONS: Record<number, string> = {
     );
     CREATE INDEX IF NOT EXISTS idx_bookings_lead ON bookings(lead_key);
   `,
+  8: `
+    CREATE TABLE IF NOT EXISTS crm_objects (
+      lead_key TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      external_id TEXT NOT NULL,
+      meta TEXT,
+      created_at TEXT,
+      updated_at TEXT,
+      PRIMARY KEY (lead_key, kind)
+    );
+    CREATE TABLE IF NOT EXISTS crm_state (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      updated_at TEXT
+    );
+  `,
 };
 
 export function runMigrations(db: Database.Database): number {

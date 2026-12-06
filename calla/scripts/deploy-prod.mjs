@@ -215,9 +215,10 @@ console.log(`
 
   REMAINING MANUAL STEPS:
   1. Open the UI → create the admin account (first and only time).
-  2. Gmail relay: set INBOX_IMAP_PASSWORD on Fly:
-       flyctl secrets set INBOX_IMAP_PASSWORD=<app-password> --app ${BI_CORE_APP}
-     (Proton → Gmail forwarding rule must be in place first.)
+  2. Reply inbox (Google Workspace): mailbox agent.miles@gradient3.io created,
+     IMAP ON, 2SV + app password generated → set on Fly:
+       flyctl secrets set INBOX_IMAP_USER=agent.miles@gradient3.io INBOX_IMAP_PASSWORD=<app-password> --app ${BI_CORE_APP}
+     (MX already points at Google — no forwarding rule needed.)
   3. Smoke test:
        curl ${urls.biEdge || "https://bi-edge.workers.dev"}/health
        curl ${BRAIN_URL}/health

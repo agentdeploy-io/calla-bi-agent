@@ -348,11 +348,15 @@ adds `List-Unsubscribe` + the AI-disclosure line automatically.
 Replies come back to the sender address. The engine's poller reads a mailbox
 you control over standard IMAP (no desktop apps, runs server-side):
 
-**Gmail (simplest):** create a dedicated Gmail address (e.g.
+**Google Workspace (our production choice):** the agent mailbox lives on
+Google Workspace (e.g. `agent.miles@yourdomain.com`), IMAP enabled, app
+password for the poller — see *Production mail routing* below.
+
+**Gmail (simplest for a new domain):** create a dedicated Gmail address (e.g.
 `agent.replies@gmail.com`), enable 2-Step Verification, generate an
 *app password* (My Account → Security → App passwords), and forward replies
-to it (Proton: *Settings → Forward and auto-reply*; or point your domain's
-MX there). Enter `INBOX_IMAP_HOST=imap.gmail.com`,
+to it (any mailbox provider has a forward rule; or point your domain's MX at
+Google and use Workspace). Enter `INBOX_IMAP_HOST=imap.gmail.com`,
 `INBOX_IMAP_PORT=993`, `INBOX_IMAP_USER`, `INBOX_IMAP_PASSWORD` (the app
 password) in your deployment secrets. Any IMAP provider works — the poller
 is protocol-agnostic.
@@ -363,63 +367,107 @@ The deployment starts in **dry-run** (pipeline runs, no real email). In the
 console: review leads in Data Studio → flip *Sending* off dry-run →
 approve the first sends from the Approval Inbox. Everything is reversible.
 
-## Production mail routing (reply capture without Proton Mail Bridge)
+## Production mail routing (Google Workspace — Proton sunset)
 
-The lead-gen loop's public identity is `agent.miles@gradient3.io` (hosted on
-Proton). **Brevo sends all outbound mail** (SPF/DKIM on the domain, sender
-already warm). Replies come back into the Proton mailbox — and that is the one
-piece that cannot run headless: the old poller read the mailbox through
-**Proton Mail Bridge**, a desktop app on the operator's Mac.
-
-Production design: **Proton auto-forwards replies to a dedicated free Gmail
-inbox**, which bi-core's poller reads over standard IMAP/TLS from Fly. No
-Bridge, no Mac, no headless Electron VM.
+The lead-gen loop's public identity is `agent.miles@gradient3.io`.
+**Brevo sends all outbound mail** (SPF include + DKIM on the domain, sender
+already warm) — an MX change does not affect sending. **Replies now land
+directly in the Google Workspace mailbox**: the domain's MX points at
+Google, so there is no forwarding hop at all. bi-core's poller reads the
+mailbox over standard IMAP/TLS from Fly. (History: the mailbox was on Proton
+until 2026-12; the Proton→Gmail forward relay is retired, and the old Proton
+Mail Bridge desktop path is gone. No Bridge, no Mac, no headless Electron VM.)
 
 ```
-Brevo ──pitches──► prospect        (From: agent.miles@gradient3.io)
-prospect ──reply──► Proton (agent.miles@gradient3.io)
-Proton ──auto-forward rule──► free Gmail relay (e.g. miles.agent.replies@gmail.com)
-bi-core (Fly) ──IMAP :993 TLS──► Gmail, dedupes by Message-ID
+Brevo ──pitches──► prospect                (From: agent.miles@gradient3.io)
+prospect ──reply──► Google Workspace (agent.miles@gradient3.io)   [MX → Google]
+bi-core (Fly) ──IMAP :993 TLS, app password──► Workspace inbox, dedupes by Message-ID
 bi-core ──POST /inbound-webhook (X-AD-Webhook)──► bi-edge (Cloudflare)
 bi-edge: pre-match → classify → draft → booking → .ics invite (Brevo)
 ```
 
-One-time setup:
+One-time setup (Workspace admin):
 
-1. Create the dedicated Gmail account; enable 2-Step Verification and generate
-   an **app password**.
-2. Proton → Settings → All settings → **Forward and auto-reply** → forward
-   `agent.miles@gradient3.io` → the Gmail address (requires a paid Proton
-   plan). Confirm the forwarding link in the Gmail inbox.
-3. (Optional) Gmail filter on forwarded mail → label `AI_AGENT_REPLIES`.
-4. `packages/bi-core/.env`:
+1. Workspace for the domain (or existing tenant) → create the user
+   `agent.miles@gradient3.io`.
+2. DNS: MX → Google Workspace. **Keep** Brevo's SPF include and DKIM records
+   alongside Google's — Brevo still signs outbound.
+3. Admin Console → Apps → Google Workspace → Gmail → **IMAP access: ON**.
+4. Account → 2-Step Verification ON → **App passwords** → generate one.
+5. `packages/bi-core/.env` (or the marketplace deployment's secrets):
 
    ```
    INBOX_IMAP_HOST=imap.gmail.com
    INBOX_IMAP_PORT=993
-   INBOX_IMAP_USER=<relay@gmail.com>
-   INBOX_IMAP_PASSWORD=<app password>
-   INBOX_IMAP_FOLDER=INBOX            # or Label_AI_AGENT_REPLIES
+   INBOX_IMAP_USER=agent.miles@gradient3.io
+   INBOX_IMAP_PASSWORD=<Workspace app password>
+   INBOX_IMAP_FOLDER=INBOX
    EDGE_WEBHOOK_URL=https://<bi-edge>.workers.dev/inbound-webhook
    INBOX_WEBHOOK_SECRET=<same value as the worker's INBOUND_WEBHOOK_SECRET>
    ```
 
+6. Verify end-to-end before decommissioning anything: send a test reply to a
+   sent pitch → bi-core log shows
+   `forwarded 1 message(s) → matched=1`.
+
 Notes:
 
 - The poller (`bi-core/src/inbox/imap-poller.ts`) is provider-agnostic
-  imapflow. Gmail is the primary target; the legacy local Proton Mail Bridge
-  path still works via `PROTON_*` / `INBOX_TLS_INSECURE=true` for dev
-  rollback (see the commented block in `.env`).
-- Forwarded mail keeps the original `From`/`Subject`/`Message-ID`, so the
-  engine's deterministic pre-match (address or threaded subject) is
-  unaffected. Gmail spam is surfaced via `X-GM-Labels` → `SpamScore`.
+  imapflow; Gmail/Workspace IMAP is the primary target. The legacy local
+  Proton Mail Bridge path still works via `PROTON_*` /
+  `INBOX_TLS_INSECURE=true` for dev rollback only (commented block in `.env`).
+- Workspace spam is surfaced via `X-GM-Labels` → `SpamScore`, same as Gmail.
 - **Webhook is gated in production**: with `INBOUND_WEBHOOK_SECRET` set on the
   worker, `POST /inbound-webhook` requires `X-AD-Webhook: <secret>` (or
   `Bearer`). Unset = open, which is only correct on localhost.
-- Gmail confirms *receipt in the relay inbox*, not delivery of the outbound
-  Brevo pitch. Delivery evidence still comes from Brevo (its
-  delivery-status endpoints are unavailable on the current plan — no bounce
-  = best available signal).
+- The mailbox confirms *reply receipt*, not delivery of the outbound Brevo
+  pitch. Delivery evidence still comes from Brevo (no bounce = best
+  available signal on the current plan).
+
+## HubSpot CRM (optional — the pipeline's system of record)
+
+When `HUBSPOT_ACCESS_TOKEN` is set, bi-edge syncs the lead pipeline into your
+HubSpot portal on a 15-minute cron (`crm_sync`); without it the module is a
+no-op. **Dry-run by default** — with the token set but `HUBSPOT_DRY_RUN`
+unset/`true` it performs live READS (reporting what would be created vs
+updated) and writes nothing; set `HUBSPOT_DRY_RUN=false` to write.
+
+What syncs (one-way, calla → HubSpot, idempotent upserts):
+
+| calla                | HubSpot                                          |
+|----------------------|--------------------------------------------------|
+| lead + email         | Contact (matched by email; existing contacts adopted, not duplicated) |
+| lead company         | Company (matched by name) + association to the contact |
+| stage ≥ approved     | Deal (created once, mapped per lead) + association |
+| stage transitions    | Deal stage (pipeline “Bi-Agent”: Approved → Contacted → Replied → Meeting Booked → Won / Opted Out; falls back to label-matched stages on the default pipeline) |
+| confirmed booking    | Deal → Meeting Booked                              |
+
+Setup (HubSpot, ~2 minutes):
+
+1. ⚙️ Settings → **Integrations → Private Apps** → **Create Private App**.
+2. Name: `calla-bi-agent`. Enable read+write on: `crm.objects.contacts`,
+   `crm.objects.companies`, `crm.objects.deals`, `crm.objects.associations`,
+   `crm.pipelines.deals` (pipelines lets the sync create the “Bi-Agent”
+   pipeline; without it the portal's default pipeline is used).
+3. Copy the **Private App Token** into the deployment (`HUBSPOT_ACCESS_TOKEN`).
+4. First run: leave dry-run on, check the sync summary in the worker logs
+   (`crm sync: N/M synced (contacts +x/~y, …)`), then set `HUBSPOT_DRY_RUN=false`.
+
+Optional vars: `HUBSPOT_PIPELINE_NAME` (default `Bi-Agent`),
+`HUBSPOT_FIRST_SYNC_ALL` (default `true` — backfill current leads on first
+write-run; `false` limits to the last 24h).
+
+Notes:
+
+- Sync is one-way in v1: HubSpot is a view/management surface for the pipeline
+  (assign owners, add notes, move deals); the fields the sync manages are
+  overwritten on later runs, everything else (notes, owner, custom fields)
+  is untouched.
+- Leads without an email are skipped; `raw`/`rejected`/`archived` leads are
+  never pushed. GDPR purge (housekeeping) deletes from local storage;
+  HubSpot-side deletion of purged objects is a follow-up item.
+- Rate limits: the client honours `429`/`Retry-After` (3 retries). Our volume
+  (tens of leads/day) is far under HubSpot free-tier API limits.
 
 ## Production deployment runbook
 

@@ -25,6 +25,7 @@ components:
         - BREVO_REPLY_TO
         - CALENDLY_URL
         - SLACK_BOT_TOKEN
+        - HUBSPOT_ACCESS_TOKEN
     schedules:
       - name: crawl
         cron: "0 1 * * *"
@@ -38,6 +39,9 @@ components:
       - name: housekeeping
         cron: "0 3 * * *"
         description: "Retention, GDPR cleanup, watermark maintenance"
+      - name: crm_sync
+        cron: "*/15 * * * *"
+        description: "HubSpot CRM sync (no-op without HUBSPOT_ACCESS_TOKEN; dry-run by default)"
     budgets:
       maxTokensPerDay: 400000
 
