@@ -27,7 +27,15 @@ export interface HsClientOpts {
   maxRetries?: number;
   /** Base delay for 429/5xx backoff (Retry-After wins when present). */
   retryBaseMs?: number;
+  /**
+   * API base. The current Developer Platform is https://api.hubspot.com
+   * (pat- and service keys). Legacy private-app tokens (classic API) use
+   * https://api.hubapi.com. Set HUBSPOT_API_BASE to match the token type.
+   */
+  baseUrl?: string;
 }
+
+export const HUBSPOT_API_BASE_DEFAULT = "https://api.hubspot.com";
 
 interface HsResult<T> {
   results?: T[];
@@ -39,12 +47,18 @@ export class HubSpotClient {
   private doFetch: typeof fetch;
   private maxRetries: number;
   private retryBaseMs: number;
+  private baseUrl: string;
 
   constructor(opts: HsClientOpts) {
     this.token = opts.token;
-    this.doFetch = opts.fetchImpl ?? fetch;
+    // workerd: the global fetch must keep its native `this` — never detach
+    // and call it as a bare function (Illegal invocation). The arrow wrapper
+    // preserves the global-scope call; injected fetchImpl (tests) is used as-is.
+    this.doFetch =
+      opts.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
     this.maxRetries = opts.maxRetries ?? 3;
     this.retryBaseMs = opts.retryBaseMs ?? 500;
+    this.baseUrl = (opts.baseUrl ?? HUBSPOT_API_BASE_DEFAULT).replace(/\/$/, "");
   }
 
   private sleep(ms: number): Promise<void> {
@@ -56,7 +70,7 @@ export class HubSpotClient {
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       let res: Response;
       try {
-        res = await this.doFetch(`https://api.hubapi.com${path}`, {
+        res = await this.doFetch(`${this.baseUrl}${path}`, {
           method,
           headers: {
             Authorization: `Bearer ${this.token}`,
@@ -102,12 +116,18 @@ export class HubSpotClient {
 
   // ── Contacts ────────────────────────────────────────────────────────────
 
-  /** Find an existing contact by exact email; null when none. */
+  /**
+   * Find an existing contact by exact email; null when none.
+   * Uses the /search endpoint: on the Developer Platform host
+   * (api.hubspot.com) batch-read filters are silently ignored, while
+   * /search honors filterGroups. /search also works on the classic host.
+   */
   async findContactByEmail(email: string): Promise<string | null> {
     const out = await this.request<HsResult<{ id: string }>>("POST",
-      "/crm/v3/objects/contacts/batch/read?limit=10",
+      "/crm/v3/objects/contacts/search",
       {
         properties: ["email"],
+        limit: 5,
         filterGroups: [
           { filters: [{ propertyName: "email", operator: "EQ", value: email }] },
         ],
@@ -129,12 +149,13 @@ export class HubSpotClient {
 
   // ── Companies ───────────────────────────────────────────────────────────
 
-  /** Find an existing company by exact name; null when none. */
+  /** Find an existing company by exact name; null when none (see findContactByEmail). */
   async findCompanyByName(name: string): Promise<string | null> {
     const out = await this.request<HsResult<{ id: string }>>("POST",
-      "/crm/v3/objects/companies/batch/read?limit=10",
+      "/crm/v3/objects/companies/search",
       {
         properties: ["name"],
+        limit: 5,
         filterGroups: [
           { filters: [{ propertyName: "name", operator: "EQ", value: name }] },
         ],
@@ -186,6 +207,12 @@ export class HubSpotClient {
     }));
   }
 
+  /**
+   * Create a deal. NOTE: deal properties use the internal names
+   * (`dealname`, `dealstage`, `pipeline`) — the friendly aliases
+   * (`name`, `stage_id`, `pipeline_id`) are rejected by the Developer
+   * Platform host, and the internal names are valid on both hosts.
+   */
   async createDeal(props: Record<string, unknown>): Promise<string> {
     const out = await this.request<{ id: string }>("POST", "/crm/v3/objects/deals", {
       properties: props,

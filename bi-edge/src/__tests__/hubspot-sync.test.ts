@@ -91,7 +91,7 @@ function standardHandlers(nextId: { n: number }) {
     },
     {
       match: (_u: string, m: string, b: unknown) =>
-        m === "POST" && /\/crm\/v3\/objects\/(contacts|companies)\/batch\/read/.test(_u) &&
+        m === "POST" && /\/crm\/v3\/objects\/(contacts|companies)\/search/.test(_u) &&
         Array.isArray((b as any)?.filterGroups),
       respond: () => ({ body: { results: [] } }), // nothing exists yet
     },
@@ -182,10 +182,11 @@ describe("crm sync", () => {
 
     const dealCreate = m.calls.filter((c) => c.method === "POST" && c.url.endsWith("/crm/v3/objects/deals"));
     expect(dealCreate).toHaveLength(2);
-    const stageIds = dealCreate.map((c) => (c.body as any).properties.stage_id);
+    const stageIds = dealCreate.map((c) => (c.body as any).properties.dealstage);
     expect(stageIds).toContain("st-contacted"); // sent
     expect(stageIds).toContain("st-replied");   // replied
-    expect(dealCreate.every((c) => (c.body as any).properties.pipeline_id === PIPELINE_ID)).toBe(true);
+    expect(dealCreate.every((c) => (c.body as any).properties.pipeline === PIPELINE_ID)).toBe(true);
+    expect(dealCreate.every((c) => typeof (c.body as any).properties.dealname === "string")).toBe(true);
 
     // mappings persisted + cursor advanced
     const rows = (db.prepare("SELECT kind, external_id FROM crm_objects ORDER BY lead_key, kind").all()) as any[];
@@ -220,7 +221,7 @@ describe("crm sync", () => {
     expect(s.dealsUpdated).toBe(1);
     const dealId = (db.prepare("SELECT external_id FROM crm_objects WHERE kind = 'deal'").get() as any).external_id;
     const patch = m.calls.find((c) => c.method === "PATCH" && c.url.endsWith(`/crm/v3/objects/deals/${dealId}`));
-    expect((patch?.body as any).properties.stage_id).toBe("st-replied");
+    expect((patch?.body as any).properties.dealstage).toBe("st-replied");
     // exactly one deal for the lead
     expect((db.prepare("SELECT COUNT(*) n FROM crm_objects WHERE kind = 'deal'").get() as any).n).toBe(1);
   });
@@ -274,24 +275,58 @@ describe("crm sync", () => {
     expect(m.calls.filter((c) => c.url.includes("/crm/v3/pipelines/deals") && c.url.includes("stages")).length).toBeGreaterThanOrEqual(1);
   });
 
-  it("hard 400 on one lead stops the run and holds the cursor", async () => {
+  it("400 (invalid email) skips the bad lead without blocking the run", async () => {
     const db = createTestDb();
     insertLead(db, { key: "uk/bad", name: "Bad Ltd", stage: "sent", updatedAt: "2026-12-05T00:00:00.000Z" });
     insertLead(db, { key: "uk/good", name: "Good Ltd", stage: "sent", updatedAt: "2026-12-05T01:00:00.000Z" });
     const handlers = standardHandlers({ n: 0 });
-    const origContactCreate = handlers[3].respond;
+    // contact create for the first lead (updated_at ASC → bad first) 400s
+    let contactCreates = 0;
     handlers[3].respond = () => {
-      // first contact create (bad lead, alphabetical? no — updated_at ASC: bad first)
-      return { status: 400, body: { message: "email domain invalid", error: "validation_failed" } };
+      contactCreates++;
+      if (contactCreates === 1) {
+        return { status: 400, body: { message: "Email address x@dead.example is invalid", error: "validation_failed" } };
+      }
+      return { body: { id: `c${contactCreates}` } };
     };
-    void origContactCreate;
     const m = mockHubSpot(handlers);
     const s = await runCrmSync(db, ENV_ON, { fetchImpl: m.fetch, retryBaseMs: 1 });
-    expect(s.stopped).toBe(true);
+    expect(s.stopped).toBe(false);
+    expect(s.skippedBadData).toBe(1);
+    expect(s.synced).toBe(1); // the good lead went through
     expect(s.errors).toHaveLength(1);
     expect(s.errors[0]).toContain("uk/bad");
-    // cursor must be BEFORE the failing lead → same lead retried next run
-    expect(s.cursorAfter).toBeNull();
+    // cursor advances past BOTH leads (bad one is dead data, not retriable)
+    expect(s.cursorAfter).toBe("2026-12-05T01:00:00.000Z");
+  });
+
+  it("association endpoint 404 (Developer Platform host) degrades gracefully", async () => {
+    const db = createTestDb();
+    insertLead(db, { key: "uk/acme", name: "Acme Ltd", stage: "sent", updatedAt: "2026-12-05T00:00:00.000Z" });
+    const handlers = standardHandlers({ n: 0 });
+    // association CREATEs are not exposed on the new platform host
+    handlers[7].respond = () => ({ status: 404, body: {} });
+    const m = mockHubSpot(handlers);
+    const s = await runCrmSync(db, ENV_ON, { fetchImpl: m.fetch, retryBaseMs: 1 });
+    expect(s.stopped).toBe(false);
+    expect(s.synced).toBe(1);
+    expect(s.associations).toBe(0);
+    expect(s.contactsCreated).toBe(1);
+    expect(s.companiesCreated).toBe(1);
+    expect(s.dealsCreated).toBe(1);
+  });
+
+  it("401 (auth) stops the run and holds the cursor", async () => {
+    const db = createTestDb();
+    insertLead(db, { key: "uk/one", name: "One Ltd", stage: "sent", updatedAt: "2026-12-05T00:00:00.000Z" });
+    const handlers = standardHandlers({ n: 0 });
+    // pipeline list 401s before any lead work
+    handlers[1].respond = () => ({ status: 401, body: { message: "Invalid token", error: "invalid_token" } });
+    const m = mockHubSpot(handlers);
+    await expect(runCrmSync(db, ENV_ON, { fetchImpl: m.fetch, retryBaseMs: 1 })).rejects.toMatchObject({ status: 401 });
+    // cursor untouched
+    const row = db.prepare("SELECT value FROM crm_state WHERE key = 'cursor'").get() as { value: string } | undefined;
+    expect(row).toBeUndefined();
   });
 });
 

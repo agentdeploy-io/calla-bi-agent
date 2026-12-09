@@ -444,14 +444,19 @@ What syncs (one-way, calla → HubSpot, idempotent upserts):
 
 Setup (HubSpot, ~2 minutes):
 
-1. ⚙️ Settings → **Integrations → Private Apps** → **Create Private App**.
-2. Name: `calla-bi-agent`. Enable read+write on: `crm.objects.contacts`,
-   `crm.objects.companies`, `crm.objects.deals`, `crm.objects.associations`,
-   `crm.pipelines.deals` (pipelines lets the sync create the “Bi-Agent”
-   pipeline; without it the portal's default pipeline is used).
-3. Copy the **Private App Token** into the deployment (`HUBSPOT_ACCESS_TOKEN`).
-4. First run: leave dry-run on, check the sync summary in the worker logs
+1. **Developer Platform (current):** portal → developer access → create a
+   **service key** with CRM read+write scopes (or a personal access token for
+   dev). Token format `pat-…`. These run on the default API base
+   `https://api.hubspot.com`.
+   **Legacy:** ⚙️ Settings → Integrations → **Private Apps** → create app named
+   `calla-bi-agent` with read+write on `crm.objects.{contacts,companies,deals,associations}`
+   + `crm.pipelines.deals` — these classic tokens need
+   `HUBSPOT_API_BASE=https://api.hubapi.com`.
+2. Copy the token into the deployment (`HUBSPOT_ACCESS_TOKEN`).
+3. First run: leave dry-run on, check the sync summary in the worker logs
    (`crm sync: N/M synced (contacts +x/~y, …)`), then set `HUBSPOT_DRY_RUN=false`.
+   (Pipeline scope, when present, lets the sync create the “Bi-Agent” deal
+   pipeline; without it the portal's default pipeline is used by label match.)
 
 Optional vars: `HUBSPOT_PIPELINE_NAME` (default `Bi-Agent`),
 `HUBSPOT_FIRST_SYNC_ALL` (default `true` — backfill current leads on first

@@ -40,6 +40,9 @@ export interface CrmSyncSummary {
   dealsCreated: number;
   dealsUpdated: number;
   associations: number;
+  /** Leads skipped because HubSpot rejected their data (400 validation, e.g.
+   *  INVALID_EMAIL) — the cursor still advances past them. */
+  skippedBadData: number;
   errors: string[];
   cursorBefore: string | null;
   cursorAfter: string | null;
@@ -306,6 +309,7 @@ export async function runCrmSync(
     dealsCreated: 0,
     dealsUpdated: 0,
     associations: 0,
+    skippedBadData: 0,
     errors: [],
     cursorBefore: null,
     cursorAfter: null,
@@ -325,6 +329,7 @@ export async function runCrmSync(
     token,
     fetchImpl: opts.fetchImpl,
     retryBaseMs: opts.retryBaseMs ?? 500,
+    baseUrl: str(env, "HUBSPOT_API_BASE") || undefined,
   });
   const pipelineName = str(env, "HUBSPOT_PIPELINE_NAME") || "Bi-Agent";
 
@@ -369,6 +374,31 @@ export async function runCrmSync(
   };
 
   let lastProcessedAt: string | null = null;
+  // The Developer Platform host (api.hubspot.com) does not expose the
+  // association-CREATE endpoints (404); reads work. Associations are
+  // therefore best-effort: warn once per run and keep the objects in sync
+  // unlinked. On the classic API (api.hubapi.com) the links work normally.
+  const assocWarned: Record<string, boolean> = {};
+  const associate = async (
+    label: string,
+    fn: () => Promise<void>,
+  ): Promise<boolean> => {
+    try {
+      await fn();
+      summary.associations++;
+      return true;
+    } catch (e) {
+      if (!assocWarned[label]) {
+        assocWarned[label] = true;
+        log(
+          `associations unavailable on this API host (${
+            e instanceof Error ? e.message.slice(0, 120) : String(e)
+          }) — objects will sync unlinked; links resume if the endpoint exists (classic api.hubapi.com)`,
+        );
+      }
+      return false;
+    }
+  };
 
   for (const lead of leads) {
     if (EXCLUDED_STAGES.has(lead.stage)) {
@@ -449,22 +479,23 @@ export async function runCrmSync(
             // (the lead still needs its deal below).
             companyId = existingId;
             company = { id: existingId, meta: { adopted: true } };
-            await client.associateCompanyContact(companyId, contact.id);
-            summary.associations++;
+            await associate("company→contact", () =>
+              client.associateCompanyContact(companyId, contact.id));
             setCrmObject(db, lead.key, "company", companyId, company.meta);
           } else {
             companyId = await client.createCompany(coProps);
             company = { id: companyId, meta: { props: coProps } };
             summary.companiesCreated++;
-            await client.associateCompanyContact(companyId, contact.id);
-            summary.associations++;
+            await associate("company→contact", () =>
+              client.associateCompanyContact(companyId, contact.id));
             setCrmObject(db, lead.key, "company", companyId, company.meta);
           }
         }
       } else if (!dryRun) {
         // keep the association fresh (idempotent no-op when present)
-        await client.associateCompanyContact(company.id, contact.id);
-        summary.associations++;
+        const co = company;
+        await associate("company→contact", () =>
+          client.associateCompanyContact(co.id, contact.id));
       }
 
       // ── Deal ───────────────────────────────────────────────────────────
@@ -477,19 +508,20 @@ export async function runCrmSync(
             const dealId = dryRun
               ? `dry-run-deal-${lead.key}`
               : await client.createDeal({
-                  name: lead.name,
-                  pipeline_id: pipeline!.id,
-                  stage_id: target.id,
+                  // internal property names — valid on both API hosts
+                  dealname: lead.name,
+                  pipeline: pipeline!.id,
+                  dealstage: target.id,
                 });
             summary.dealsCreated++;
             deal = { id: dealId, meta: { stage: target.label } };
             if (!dryRun) {
-              await client.associateContactDeal(contact.id, dealId);
-              summary.associations++;
+              await associate("contact→deal", () =>
+                client.associateContactDeal(contact.id, dealId));
               setCrmObject(db, lead.key, "deal", dealId, deal.meta);
             }
           } else if (String(deal.meta?.stage ?? "") !== target.label && !dryRun) {
-            await client.updateDeal(deal.id, { stage_id: target.id });
+            await client.updateDeal(deal.id, { dealstage: target.id });
             summary.dealsUpdated++;
             deal = { ...deal, meta: { ...deal.meta, stage: target.label } };
             setCrmObject(db, lead.key, "deal", deal.id, deal.meta);
@@ -500,14 +532,20 @@ export async function runCrmSync(
       summary.synced++;
       lastProcessedAt = lead.updated_at;
     } catch (e) {
-      // Hard error on ONE lead stops the run (cursor stays before it) so the
-      // next tick retries from the same point. Network/scope errors bubble;
-      // data-level 4xx are recorded and also stop (retrying the same bad
-      // record will keep failing — operator must fix data or the token).
       const hs = e instanceof HsError ? ` [${e.code} ${e.status}]` : "";
       const msg = `lead ${lead.key}: ${e instanceof Error ? e.message : String(e)}${hs}`;
       summary.errors.push(msg);
       log(msg);
+      // HubSpot 400 = THIS lead's data is invalid (e.g. INVALID_EMAIL on a
+      // dead harvested domain). Retrying it will keep failing, but it must
+      // not poison the whole run: skip the lead, keep the cursor moving.
+      // Everything else (auth 401/403, network, 5xx) stops the run and the
+      // cursor holds before the failing lead — next tick retries from there.
+      if (e instanceof HsError && e.status === 400) {
+        summary.skippedBadData++;
+        lastProcessedAt = lead.updated_at;
+        continue;
+      }
       summary.stopped = true;
       break;
     }
@@ -526,7 +564,9 @@ export async function runCrmSync(
       ` companies +${summary.companiesCreated}/~${summary.companiesUpdated},` +
       ` deals +${summary.dealsCreated}/~${summary.dealsUpdated},` +
       ` assoc ${summary.associations}, skipped ${summary.skippedNoEmail} no-email /` +
-      ` ${summary.skippedStage} stage)${summary.stopped ? " — STOPPED, cursor held" : ""}`,
+      ` ${summary.skippedStage} stage / ${summary.skippedBadData} bad-data)${
+        summary.stopped ? " — STOPPED, cursor held" : ""
+      }`,
   );
   return summary;
 }

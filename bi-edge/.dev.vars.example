@@ -64,3 +64,6 @@ HUBSPOT_ACCESS_TOKEN=
 # HUBSPOT_DRY_RUN=true
 # HUBSPOT_PIPELINE_NAME=Bi-Agent
 # HUBSPOT_FIRST_SYNC_ALL=true
+# API base: default https://api.hubspot.com (Developer Platform pat-*/service keys).
+# Legacy private-app tokens (classic API): HUBSPOT_API_BASE=https://api.hubapi.com
+# HUBSPOT_API_BASE=
