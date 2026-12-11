@@ -15,6 +15,8 @@ ENV NODE_ENV=production
 COPY bi-core/package*.json ./
 RUN npm ci --omit=dev
 COPY --from=build /packages/bi-core/dist ./dist
+RUN addgroup -S app && adduser -S -G app app && chown -R app:app /workspace /data
 VOLUME /data
+USER app
 EXPOSE 4111
 CMD ["node", "dist/server.js"]

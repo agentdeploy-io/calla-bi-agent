@@ -133,7 +133,7 @@ const syncLeadSchema = z.object({
     mx_ok: z.boolean().nullable(),
   })).optional(),
   phones: z.array(z.string()).optional(),
-  socials: z.record(z.array(z.string())).optional(),
+  socials: z.record(z.string(), z.array(z.string())).optional(),
   contact_name: z.string().optional(),
   contact_role: z.string().optional(),
   source: z.string(),

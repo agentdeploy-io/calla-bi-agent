@@ -75,7 +75,7 @@ describe("discoverCommonCrawl", () => {
       JSON.stringify({ url: "https://twitter.com/junk" }),
       "not json",
     ].join("\n");
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: string | URL | Request) => {
       const u = String(input);
       if (u.includes("collinfo.json")) {
         return new Response(JSON.stringify([{ id: "CC-MAIN-2026-31" }]), { status: 200 });
@@ -101,7 +101,7 @@ describe("discoverCommonCrawl", () => {
 
 describe("discoverGithub", () => {
   it("extracts homepage root domains and filters noise", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: string | URL | Request) => {
       const u = String(input);
       if (u.includes("api.github.com")) {
         return new Response(
@@ -213,7 +213,7 @@ describe("fetchWayback + intentSummary", () => {
 });
 
 function mockCh(listing: unknown, details: Record<string, { sic?: string[]; locality?: string }>) {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input: string | URL | Request) => {
     const u = String(input);
     if (u.includes("/search/companies?")) {
       return new Response(JSON.stringify({ items: listing }), { status: 200 });
@@ -298,7 +298,7 @@ describe("discoverRegistry (UK)", () => {
 
 describe("discoverRegistry (FR)", () => {
   it("queries recherche-entreprises and maps fields", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: string | URL | Request) => {
       const u = String(input);
       if (u.includes("recherche-entreprises")) {
         return new Response(

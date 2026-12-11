@@ -30,18 +30,25 @@ export interface GateResult {
   statusStr: string;
 }
 
-function escRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+// Word-boundary keyword match without constructing a dynamic RegExp
+// (boundary check is done with a literal pattern + literal substring scan,
+// which is equivalent to a case-insensitive boundary-anchored regex).
+const KW_BOUNDARY = /[^a-z0-9\u00e0-\u00ff]/;
 
 function kwMatch(hay: string, kw: string): boolean {
-  let re: RegExp;
-  try {
-    re = new RegExp(`(^|[^a-z0-9\\u00e0-\\u00ff])${escRe(kw)}([^a-z0-9\\u00e0-\\u00ff]|$)`, "i");
-  } catch {
-    return hay.indexOf(kw) >= 0;
+  const h = hay.toLowerCase();
+  const k = kw.toLowerCase();
+  if (!k) return false;
+  let from = 0;
+  for (;;) {
+    const idx = h.indexOf(k, from);
+    if (idx < 0) return false;
+    const before = idx === 0 || KW_BOUNDARY.test(h.charAt(idx - 1));
+    const end = idx + k.length;
+    const after = end >= h.length || KW_BOUNDARY.test(h.charAt(end));
+    if (before && after) return true;
+    from = idx + 1;
   }
-  return re.test(hay);
 }
 
 function escH(s: string | null | undefined): string {

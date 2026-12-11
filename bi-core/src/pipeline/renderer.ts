@@ -60,7 +60,7 @@ export async function renderContent(url: string, maxChars = 60_000): Promise<Pag
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
     await page.waitForTimeout(SETTLE_MS);
     const html = await page.content();
-    const text = await page.evaluate(() => document.body?.innerText ?? "");
+    const text = await page.locator("body").innerText({ timeout: 5_000 }).catch(() => "");
     return { url, html, text: text.slice(0, maxChars) };
   } catch {
     return null;

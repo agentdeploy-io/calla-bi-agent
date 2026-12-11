@@ -9,7 +9,7 @@ vi.mock("@agentdeploy-io/edge-sdk", () => ({
 }));
 
 vi.mock("../../agents/outreach.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../agents/outreach.js")>();
+  const actual = await importOriginal();
   return {
     ...actual,
     sendViaBrevo: vi.fn(async () => ({ messageId: "msg-ics-1" })),

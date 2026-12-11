@@ -106,7 +106,7 @@ function flowCtx(d: Record<string, unknown>): Record<string, unknown> {
 
 const crawlInputSchema = z.object({
   countries: z.array(z.string()).default(["fr", "uk", "ie", "ee", "pt"]),
-  queries: z.record(z.array(z.string())).optional(),
+  queries: z.record(z.string(), z.array(z.string())).optional(),
   syncUrl: z.string(),
   syncSecret: z.string(),
   braveApiKey: z.string(),

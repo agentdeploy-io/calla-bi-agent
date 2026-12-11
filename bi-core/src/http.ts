@@ -20,7 +20,7 @@ export function installFetchTimeout(timeoutMs: number = DEFAULT_TIMEOUT_MS): voi
   const original = globalThis.fetch;
   if ((original as unknown as { __timeoutWrapped?: boolean })?.__timeoutWrapped) return;
 
-  const wrapped = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const wrapped = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
       ctrl.abort(new Error(`fetch timeout after ${timeoutMs}ms: ${typeof input === "string" ? input : input instanceof URL ? input.href : input.url}`));
