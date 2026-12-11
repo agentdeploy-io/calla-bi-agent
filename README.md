@@ -26,7 +26,7 @@ edit.
 
 1. Purchase the template → fill the **Secrets checklist**:
    - **Brevo** (free, 300 sends/day): authenticate your sending domain
-     (SPF/DKIM), verify a sender address, create an API key.
+     (SPF/DKIM) and verify your sender address. Then create an API key.
    - **Relay mailbox** for replies: any IMAP — Gmail is simplest (app
      password).
    - **Brave Search** + **Companies House** API keys, your **brand** and

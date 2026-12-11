@@ -34,13 +34,13 @@ All state lives in the engine's Durable Object SQLite (local:
 | 3 | **Classify** | `src/agents/qualifier.ts` | Deterministic ICP gate (`src/icp-validator.ts` + `skills/icp.md` NACE codes/age/size/country) **+** LLM classification (`AD_MODEL`, JEV if `AD_JEV_URL` set). Output: `tier` HOT/WARM/COLD/SKIP, vertical, fit, reasoning. |
 | 4 | **Research** | `src/agents/researcher.ts` | Deterministic: crawl the lead's website, extract services/stack/contacts (evidence pack). No LLM. |
 | 5 | **Write** | `src/agents/writer.ts` | LLM pitch (subject + body, 80–120 words) **in the Agent Miles voice** using `BRAND_NAME`/`BRAND_ONE_LINER`. Leads move to `researched` → appear in the **Approval Inbox**. |
-| 6 | **HITL approve** | UI Data screen / Inbox → `POST /cmd/data/row {key, patch:{status:"approved"}}` | A human reviews the pitch and approves/rejects/edits. |
-| 7 | **Send (gated)** | `src/agents/outreach.ts` | `POST /cmd/supervisor {"message":"/send <key>"}` → 14-check gate stack (opt-out, rejected, approved, has pitch, has email, MX ok, not paused, `sendEnabled`, daily cap, blacklist, blocked SIC, blocked keyword, headcount) → **Brevo** (real) or dry-run log. |
+| 6 | **HITL approve** | UI Data screen / Inbox → `POST /cmd/data/row`. Body: `{key, patch:{status:"approved"}}` | A human reviews the pitch and approves/rejects/edits. |
+| 7 | **Send (gated)** | `src/agents/outreach.ts` | `POST /cmd/supervisor`. Body: `{"message":"/send <k>"}` where `<k>` is the row identifier. 14-check gate stack (opt-out, rejected, approved, has pitch, has contact email, MX ok, not paused). Flags: `sendEnabled`, daily cap, blacklist, blocked SIC, blocked term, headcount → **Brevo** (real) or dry-run log. |
 
 **Reply loop:** `src/cron/reply-poll.ts` polls Brevo for replies → LLM classifies
 intent → drafts a response → lands in the **Inbox (reply drafts)** → human
-approves → `POST /cmd/supervisor {"message":"/send-reply <id>"}` **sends the
-draft via Brevo** (same 14-check gate stack as `/send`; dry-run logs a
+approves → `POST /cmd/supervisor`. Body: `{"message":"/send-reply <id>"}`. This
+**sends the draft via Brevo** (same 14-check gate stack as `/send`; dry-run logs a
 `dry-run` row). Reject → `/discard-reply <id>`.
 
 **Outreach has NO cron** — sends fire only via supervisor commands, by design (HITL).
@@ -236,7 +236,7 @@ tier has no public API, no External Request and no dev webhooks):**
 | `BRAND_NAME` / `BRAND_ONE_LINER` / `BRAND_SITE_URL` / `BRAND_LOGO_URL` / `CALENDLY_URL` | `bi-edge/.dev.vars` | wrangler secrets on bi-edge | **Branding** (footer + writer persona) |
 | `BREVO_API_KEY` / `BREVO_SENDER_EMAIL` | `bi-edge/.dev.vars` | wrangler secrets on bi-edge | **Real email sending** (empty = can't send, by design) |
 | `MANYCHAT_API_KEY` | `bi-edge/.dev.vars` | wrangler secret on bi-edge | **ManyChat public API** (`<account>:<secret>`; paid-plan feature — Free tier keys get `401 Wrong token`) |
-| `MANYCHAT_WEBHOOK_TOKEN` | `bi-edge/.dev.vars` | wrangler secret on bi-edge | Shared secret for `POST /inbound/manychat` (must match the token Manychat sends). Empty = endpoint accepts unauthenticated posts |
+| `MANYCHAT_WEBHOOK_TOKEN` | `bi-edge/.dev.vars` | wrangler secret on bi-edge | Shared secret. `POST /inbound/manychat` must carry the same value Manychat includes in each event. Empty means the endpoint accepts unauthenticated posts. |
 | `SYNC_URL` / `SYNC_SECRET` / `DATA_DIR` | `bi-core/.env` | Railway env on bi-core | Sync back to the engine; checkpoint dir |
 | `PORT` | `bi-core/.env` | Railway auto | bi-core listen port (4111 local) |
 | `JEV_URL` | — (not set locally) | wrangler secret | Optional standalone classifier; engine falls back to the LLM gateway when unset |
@@ -246,7 +246,7 @@ Templates (safe placeholders, committed): **`bi-edge/.dev.vars.example`**,
 `calla/apps/edge/.dev.vars.example`. Real files (`.dev.vars`, `.env`) are
 git-ignored.
 
-**Send toggles are runtime settings, not env vars** — stored in the engine DB:
+**Send toggles are runtime settings. They are stored in the engine DB**, not env vars:
 `GET/POST /cmd/settings` (`sendEnabled`, `dryRun`, `paused`, `dailyCap`).
 Defaults: `sendEnabled=false`, `dryRun=true` → **no real email can fire** until
 both are flipped. DM sends have their own independent toggles:
@@ -295,7 +295,7 @@ curl -X POST localhost:8792/cmd/data/row -H 'content-type: application/json' \
 curl -X POST localhost:8792/cmd/settings -H 'content-type: application/json' \
      -d '{"sendEnabled":"true"}'                        # arm sending (dry-run stays ON)
 curl -X POST localhost:8792/cmd/supervisor -H 'content-type: application/json' \
-     -d '{"message":"/send <key>"}'                     # stage 7: gated send (dry-run)
+     -d '{"message":"/send <k>"}'                       # stage 7: gated send (dry-run) — <k> = the row identifier
 curl -X POST localhost:8792/cmd/supervisor -H 'content-type: application/json' \
      -d '{"message":"/sent"}'                           # sent log
 ```
@@ -314,7 +314,7 @@ export; **Approval Inbox** = approved-for-review pitches; approve/reject inline.
    (crawl sets `mx_ok`; CSV-imported emails pass unless flagged).
 3. `POST /cmd/settings {"sendEnabled":"true","dryRun":"false"}` — both gates
    required. `dailyCap` defaults to 10/day.
-4. Every real send logs to `sent_log` with the Brevo messageId (`/sent`).
+4. Every real send logs to `sent_log`. The Brevo message ID is kept per row (`/sent`).
 
 ---
 
@@ -326,13 +326,13 @@ export; **Approval Inbox** = approved-for-review pitches; approve/reject inline.
 | Crawl succeeded but 0 verified | Expected on strict days — verify requires the registry name/reg-number on the website. See `bi-core` log + task result steps (`/tasks/<id>`). |
 | Leads stuck `raw` | Run `/_cron/research` — classify needs the LLM gateway (`AD_GATEWAY_*`). |
 | Pitch generic / wrong voice | Check `BRAND_NAME`/`BRAND_ONE_LINER` in `bi-edge/.dev.vars` + `skills/identity.md`; restart engine. |
-| Send blocked | `POST /cmd/supervisor {"message":"/send <key>"}` reply says `blocked:<reason>` — or read the gate list above. |
-| No real email | `GET /cmd/settings` — need `sendEnabled=true` AND `dryRun=false` AND `BREVO_API_KEY` set. |
+| Send blocked | `POST /cmd/supervisor`. Body `{"message":"/send <k>"}` — reply says `blocked:<reason>`; see the gate list above. |
+| No real email | `GET /cmd/settings`. Need `sendEnabled=true` and `dryRun=false`. The Brevo key must be set. |
 | Full health check (prod) | `npx tsx scripts/verify-bi-agent.ts --deployment <edge-id>` |
 
 **Testing data note:** any `*.example` addresses in the Data screen are
 test/demo rows (CSV test imports or `node scripts/seed-engine.mjs`), not scraped
-data. Delete with `POST /cmd/supervisor {"message":"/erase <key>"}`.
+data. Delete with `POST /cmd/supervisor`. Body: `{"message":"/erase <k>"}`.
 
 ---
 
