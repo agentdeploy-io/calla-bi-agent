@@ -68,6 +68,16 @@ jobs:
           set +e
           PKG_NAME="${IMAGE%%:*}"
           PKG_NAME="${PKG_NAME##*/}"
+          # Diagnostic: what does this token actually see? (scope/role failure
+          # on org package APIs returns 404, so print the listing explicitly.)
+          echo "--- org container packages visible to this token ---"
+          gh api "orgs/agentdeploy-io/packages?package_type=container&per_page=100" 2>&1 | head -60
+          echo "--- GET orgs/agentdeploy-io/packages/container/${PKG_NAME} ---"
+          gh api "orgs/agentdeploy-io/packages/container/${PKG_NAME}" 2>&1 | head -25
+          # Rule out the wrong-namespace hypothesis: anonymous pull token for
+          # the *user* namespace of the pushing actor, if such a package exists.
+          echo "--- anonymous token probe: user namespace agentdeploy-team/calla-bi-agent ---"
+          curl -s "https://ghcr.io/token?scope=repository:agentdeploy-team/${PKG_NAME}:pull" | head -c 200; echo
           if gh api --method PATCH "orgs/agentdeploy-io/packages/container/${PKG_NAME}" \
               -f visibility=public 2>/tmp/ghcr-patch.err; then
             echo "package ${PKG_NAME} set public via API"
