@@ -15,7 +15,9 @@ ENV NODE_ENV=production
 COPY bi-core/package*.json ./
 RUN npm ci --omit=dev
 COPY --from=build /packages/bi-core/dist ./dist
-RUN addgroup -S app && adduser -S -G app app && chown -R app:app /workspace /data
+# VOLUME only declares the mount point at runtime; the directory must exist
+# for the chown below.
+RUN mkdir -p /data && addgroup -S app && adduser -S -G app app && chown -R app:app /workspace /data
 VOLUME /data
 USER app
 EXPOSE 4111
