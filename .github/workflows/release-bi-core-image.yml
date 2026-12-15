@@ -63,15 +63,18 @@ jobs:
           IMAGE: ${{ steps.meta.outputs.image }}
         run: |
           # Type-based endpoint (no package-ID lookup needed):
-          # PATCH /orgs/{owner}/packages/containers/{name}
+          # PATCH /orgs/{owner}/packages/{package_type}/{name} — package_type
+          # for container images is the singular "container" (not "containers").
           set +e
           PKG_NAME="${IMAGE%%:*}"
           PKG_NAME="${PKG_NAME##*/}"
-          if gh api --method PATCH "orgs/agentdeploy-io/packages/containers/${PKG_NAME}" \
-              -f visibility=public >/dev/null 2>&1; then
+          if gh api --method PATCH "orgs/agentdeploy-io/packages/container/${PKG_NAME}" \
+              -f visibility=public 2>/tmp/ghcr-patch.err; then
             echo "package ${PKG_NAME} set public via API"
           else
             echo "::warning::could not set visibility via API for ${PKG_NAME} — flip it manually: github.com/orgs/agentdeploy-io/packages/container/${PKG_NAME} → Settings → Public"
+            echo "--- API error (scope/permission diagnostic) ---"
+            cat /tmp/ghcr-patch.err
           fi
           set -e
           # Hard gate: the platform pulls anonymously — fail the release if that
