@@ -8,6 +8,7 @@ import { discoverCandidates } from "../../discovery.js";
 import { verify, type PageContent, type RegistryInfo } from "../../verification.js";
 import { extractContacts, validateMxRecords, CONTACT_PATHS } from "../../extraction.js";
 import { runVerticalPack } from "../../pipeline/run.js";
+import { edgeSyncTarget } from "../../platform-env.js";
 
 // Read lazily: this module is imported (hoisted) before server.ts's .env
 // loader runs, so a module-scope read would always see the pre-env default.
@@ -550,18 +551,22 @@ async function reportRunComplete(
   state: "succeeded" | "failed",
   stats: unknown,
 ): Promise<void> {
-  const syncUrl = input.syncUrl ?? process.env["SYNC_URL"] ?? "";
+  const syncUrl = input.syncUrl ?? edgeSyncTarget().url;
   if (!syncUrl || !input.edgeRunId) return;
   const url = `${syncUrl.replace(/\/[^/]*$/, "")}/run-complete`;
   const body = JSON.stringify({ runId: input.edgeRunId, state, stats });
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...(input.syncSecret ? { "X-AD-Sync": input.syncSecret } : {}),
+      };
+      // Platform gate: the paired edge sits behind the trusted pilot ingress.
+      const ingressKey = (process.env["AD_EDGE_INGRESS_KEY"] ?? "").trim();
+      if (ingressKey) headers["X-AD-Pilot-Ingress"] = ingressKey;
       const res = await fetch(url, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(input.syncSecret ? { "X-AD-Sync": input.syncSecret } : {}),
-        },
+        headers,
         body,
         signal: AbortSignal.timeout(10_000),
       });
@@ -622,8 +627,8 @@ const finalizeStep = createStep({
         countryGroups.set(lead.country, group);
       }
 
-      const syncUrl = process.env["SYNC_URL"];
-      const syncSecret = process.env["SYNC_SECRET"];
+      const syncUrl = edgeSyncTarget().url;
+      const syncSecret = edgeSyncTarget().secret;
 
       if (syncUrl && syncSecret) {
         let syncDone = 0;
@@ -658,7 +663,7 @@ const finalizeStep = createStep({
       status: stats.totalFailed > 0 ? "partial" : "completed",
     };
     void reportRunComplete(
-      { syncUrl: inputData.syncUrl ?? process.env["SYNC_URL"], syncSecret: inputData.syncSecret, edgeRunId: inputData.edgeRunId },
+      { syncUrl: inputData.syncUrl ?? edgeSyncTarget().url, syncSecret: inputData.syncSecret, edgeRunId: inputData.edgeRunId },
       "succeeded",
       { ...output, vmMinutes: output.budgetUsed.vmMinutes },
     );

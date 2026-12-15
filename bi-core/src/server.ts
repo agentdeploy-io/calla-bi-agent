@@ -21,6 +21,7 @@ import { generateScraper, testScraper, registerScraper, removeScraper, listScrap
 import { startInboxPoller } from "./inbox/imap-poller.js";
 import { SupervisorLedger, InvalidTaskError, NoCheckpointError, type SupervisorTask } from "./supervisor/protocol.js";
 import { controlPlaneFromEnv } from "./supervisor/control-plane.js";
+import { edgeSyncTarget } from "./platform-env.js";
 import type { CoreMessage } from "ai";
 
 // Dev convenience: load packages/bi-core/.env when present. Variables already
@@ -498,8 +499,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       perCountryLimit,
       braveApiKey: process.env["BRAVE_API_KEY"] ?? "",
       companiesHouseKey: process.env["COMPANIES_HOUSE_KEY"] || undefined,
-      syncUrl: process.env["SYNC_URL"] ?? "",
-      syncSecret: process.env["SYNC_SECRET"] ?? "",
+      syncUrl: edgeSyncTarget().url,
+      syncSecret: edgeSyncTarget().secret,
       runId: `edge-${Date.now()}`,
       // The engine's crawl_runs row id — the run-complete report keys on it.
       edgeRunId: Number.isInteger(Number(parsed.edgeRunId)) ? Number(parsed.edgeRunId) : undefined,

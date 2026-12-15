@@ -48,12 +48,17 @@ async function pushBatch(
   syncSecret: string,
   batch: SyncBatch,
 ): Promise<{ ok: boolean; status: number; retryable: boolean }> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-AD-Sync": syncSecret,
+  };
+  // Platform gate: the paired edge sits behind the trusted pilot ingress,
+  // which requires the per-job key. Absent for direct/standalone targets.
+  const ingressKey = (process.env["AD_EDGE_INGRESS_KEY"] ?? "").trim();
+  if (ingressKey) headers["X-AD-Pilot-Ingress"] = ingressKey;
   const res = await fetch(syncUrl, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-AD-Sync": syncSecret,
-    },
+    headers,
     body: JSON.stringify(batch),
     signal: AbortSignal.timeout(30_000),
   });

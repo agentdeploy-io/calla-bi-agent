@@ -66,7 +66,9 @@ export async function crawlCron(
       countriesRaw = String(getSetting(db, "countries") ?? "uk,ie,fr");
       limit = Number(getSetting(db, "crawlLimit") ?? 50);
     }
-    const coreUrl = env.CORE_URL as string;
+    // Platform hybrid pairing: the injected core origin (AD_CORE_URL) wins; CORE_URL
+    // remains for local dev / standalone Railway provisioning.
+    const coreUrl = (env.AD_CORE_URL ?? env.CORE_URL) as string;
 
     // Normalise country names to the 2-letter codes the core harvesters key
     // on ("Ireland" -> "ie"). Fail LOUDLY on unknown countries instead of

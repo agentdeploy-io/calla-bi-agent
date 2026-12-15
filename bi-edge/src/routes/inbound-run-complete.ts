@@ -23,7 +23,9 @@ export async function handleRunComplete(
     );
   }
 
-  const syncSecret = env.AD_SYNC_SECRET as string;
+  // Platform hybrid pairing: the per-job sync token (AD_HYBRID_SYNC_SECRET)
+  // wins; AD_SYNC_SECRET remains for local dev.
+  const syncSecret = (env.AD_HYBRID_SYNC_SECRET ?? env.AD_SYNC_SECRET) as string;
   if (syncSecret) {
     const provided = request.headers.get("X-AD-Sync");
     if (provided !== syncSecret) {

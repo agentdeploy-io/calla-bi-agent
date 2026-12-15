@@ -70,6 +70,11 @@ export interface Env {
   AD_GATEWAY_API_KEY: string;
   AD_EDGE_CALLBACK_URL: string;
   AD_SYNC_SECRET: string;
+  // Platform hybrid pairing (injected by the AgentDeploy control plane,
+  // never buyer-supplied): origin of this deployment's paired core machine,
+  // and the per-job token for cross-component auth.
+  AD_CORE_URL?: string;
+  AD_HYBRID_SYNC_SECRET?: string;
   AD_JWT_SECRET?: string;
   AD_MODEL?: string;
   BRAND_NAME?: string;
@@ -710,7 +715,7 @@ export class BiEdgeAgent {
   }
 
   private async handleCrawlStatus(env: Record<string, unknown>): Promise<Response> {
-    const coreUrl = String(env.CORE_URL ?? "").replace(/\/$/, "");
+    const coreUrl = String(env.AD_CORE_URL ?? env.CORE_URL ?? "").replace(/\/$/, "");
     if (!coreUrl) {
       return json({ available: false, error: "CORE_URL not configured" });
     }
@@ -733,7 +738,7 @@ export class BiEdgeAgent {
    * Thin proxies: the core does the work, both hops are fast (Workers 30s cap).
    */
   private async handleSourceTest(request: Request, env: Record<string, unknown>, db: CfSqlDatabase): Promise<Response> {
-    const coreUrl = String(env.CORE_URL ?? "").replace(/\/$/, "");
+    const coreUrl = String(env.AD_CORE_URL ?? env.CORE_URL ?? "").replace(/\/$/, "");
     if (!coreUrl) return json({ error: "CORE_URL not configured" }, 503);
     const pathname = new URL(request.url).pathname;
 
@@ -802,7 +807,7 @@ export class BiEdgeAgent {
    *   DELETE /cmd/scrapers/:id → remove
    */
   private async handleScrapers(request: Request, env: Record<string, unknown>): Promise<Response> {
-    const coreUrl = String(env.CORE_URL ?? "").replace(/\/$/, "");
+    const coreUrl = String(env.AD_CORE_URL ?? env.CORE_URL ?? "").replace(/\/$/, "");
     if (!coreUrl) return json({ error: "CORE_URL not configured" }, 503);
     const pathname = new URL(request.url).pathname;
     const proxy = async (
