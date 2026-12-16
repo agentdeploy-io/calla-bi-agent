@@ -250,7 +250,7 @@ export function useUpdateLead(deploymentId?: string) {
       const res = await authFetch(`${proxyBase(deploymentId)}/cmd/data/row`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key, ...patch }),
+        body: JSON.stringify(import.meta.env.MODE === "hosted" ? { key, patch } : { key, ...patch }),
         signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
@@ -360,7 +360,7 @@ export function useBulkAction(deploymentId?: string) {
       const res = await authFetch(`${proxyBase(deploymentId)}/cmd/data/batch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keys, ...patch }),
+        body: JSON.stringify(import.meta.env.MODE === "hosted" ? { keys, patch } : { keys, ...patch }),
         signal: AbortSignal.timeout(30000),
       });
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);

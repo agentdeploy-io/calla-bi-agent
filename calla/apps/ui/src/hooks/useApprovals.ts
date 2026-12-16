@@ -371,6 +371,7 @@ export function useApprovals(options: UseApprovalsOptions = {}): UseApprovalsRes
   const { update: updateRow } = useUpdateLead(deploymentId);
 
   // ── Reply drafts (replies_log) — polled, independent of the leads fetch ──
+  const [draftError, setDraftError] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, unknown>[]>([]);
   const fetchReplyDrafts = useCallback(async () => {
     if (!deploymentId) {
@@ -382,13 +383,14 @@ export function useApprovals(options: UseApprovalsOptions = {}): UseApprovalsRes
         headers: { Accept: "application/json" },
         signal: AbortSignal.timeout(10000),
       });
-      if (!res.ok) return; // keep last known list on transient errors
+      if (!res.ok) throw new Error("Cannot refresh drafts");
       const json = (await res.json()) as { replies?: Record<string, unknown>[] };
       // rowToApproval resolves rowKey via str(row.key) — normalise the
       // numeric replies_log id into a string key.
+      setDraftError(null);
       setReplyDrafts((json.replies ?? []).map((r) => ({ ...r, key: String(r.id) })));
     } catch {
-      // network down — keep last known list, surface nothing (best effort)
+      if (import.meta.env.MODE === "hosted") setDraftError("Could not refresh drafts. The inbox may be out of date.");
     }
   }, [deploymentId]);
 
@@ -475,12 +477,12 @@ export function useApprovals(options: UseApprovalsOptions = {}): UseApprovalsRes
     return out;
   }, [replyHistory, deploymentId]);
 
-  const dataError = websitePool.error;
+  const dataError = websitePool.error ?? draftError;
   const dataLoading = deploymentId ? websitePool.loading : false;
 
   // ─── Source 2: core VM tasks ──────────────────────────────────
 
-  const coreEnabled = !AUTH_DISABLED && !!deploymentId;
+  const coreEnabled = import.meta.env.MODE !== "hosted" && !AUTH_DISABLED && !!deploymentId;
   const coreDeploymentId = coreEnabled && deploymentId ? deploymentId : "";
   const core = useCoreDeployment(coreDeploymentId);
 

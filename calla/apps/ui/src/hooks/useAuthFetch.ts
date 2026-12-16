@@ -57,6 +57,26 @@ export async function authFetch(
 ): Promise<Response> {
   const headers = new Headers(options.headers ?? {});
 
+  if (import.meta.env.MODE === "hosted") {
+    // All access, including HTML, goes through the runtime gate. Do not
+    // request a marketplace session, read a JWT or select another tenant.
+    if (!url.startsWith("/d/current/cmd/")) throw new Error("Unsupported hosted route");
+    const api = new URL(url.slice("/d/current".length), location.origin);
+    if (api.origin !== location.origin || !api.pathname.startsWith("/cmd/")) {
+      throw new Error("Invalid hosted route");
+    }
+    headers.delete("Authorization");
+    const response = await fetch(api, {
+      ...options, headers, mode: "same-origin", credentials: "same-origin", redirect: "error",
+    });
+    if (response.status === 401 || response.status === 403) {
+      const root = document.getElementById("root");
+      if (root) root.textContent = "Access unavailable. Reopen Calla from your AgentDeploy purchase.";
+      throw new Error("Access unavailable");
+    }
+    return response;
+  }
+
   const jwt = getEdgeJwt();
   if (jwt) {
     // Custom domain: Bearer token auth

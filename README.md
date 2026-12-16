@@ -38,6 +38,29 @@ edit.
 Full step-by-step (SPF/DKIM, IMAP relay, go-live, runbook):
 **[`calla/README.md`](./calla/README.md)** → *Buyer setup*.
 
+## Managed console from 1.0.3
+
+Open the hosted agent from your purchase. Inbox, Leads and Operations
+use the deployed engine on the same origin. AgentDeploy handles sign-in.
+The separate self-hosted setup in `calla/` includes the additional brain
+and its screens. These require their own services.
+
+To package the managed console, start with the regular bundled bi-edge
+engine at `bi-edge/dist/worker.mjs` (without a UI wrapper). Run from the
+repository root in a clean checkout.
+
+```bash
+cd calla
+npm ci
+npm run build:shared
+cd apps/ui
+npm run build:hosted
+```
+
+Include the source tree and stage `bi-edge/dist/hosted.mjs` as
+`bi-edge/dist/worker.mjs` in the release ZIP. Keep the engine input
+separate. Never include local environment files or credentials.
+
 ## Local development
 
 ```bash

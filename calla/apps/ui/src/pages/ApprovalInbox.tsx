@@ -170,7 +170,7 @@ export const ApprovalInbox: React.FC<ApprovalInboxProps> = ({ onNavigate }) => {
       { value: "all", label: "All", count: counts.all },
       { value: "pending", label: "Needs review", count: counts.pending },
       { value: "history", label: "History", count: counts.history },
-      ...SOURCE_TABS.map(({ source, label }) => ({
+      ...(import.meta.env.MODE === "hosted" ? [] : SOURCE_TABS).map(({ source, label }) => ({
         value: `source:${source}`,
         label,
         count: counts.bySource[source] ?? 0,
@@ -200,7 +200,7 @@ export const ApprovalInbox: React.FC<ApprovalInboxProps> = ({ onNavigate }) => {
           <Badge variant="muted">{counts.all} total</Badge>
         </div>
         <p className="text-[0.8125rem] text-muted-foreground">
-          Every human gate across the brain, edge, core VM and data plane.
+          {import.meta.env.MODE === "hosted" ? "Review drafted replies and flagged websites." : "Every human gate across the brain, edge, core VM and data plane."}
           <span className="ml-2 hidden text-faint italic sm:inline">
             j/k navigate · a approve · r decline
           </span>
@@ -303,7 +303,7 @@ export const ApprovalInbox: React.FC<ApprovalInboxProps> = ({ onNavigate }) => {
       )}
 
       {/* ─── List ───────────────────────────────────────────── */}
-      {isLoading && approvals.length === 0 ? (
+      {error && visible.length === 0 ? null : isLoading && approvals.length === 0 ? (
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Card key={i} className="space-y-3 p-4">
@@ -340,7 +340,7 @@ export const ApprovalInbox: React.FC<ApprovalInboxProps> = ({ onNavigate }) => {
                 filtersActive || query.trim()
                   ? "Loosen the risk chips or clear the search to see more of the queue."
                   : tab === "pending"
-                    ? "No automation steps awaiting approval — leads are reviewed in bulk under Data. New gates stream in live."
+                    ? import.meta.env.MODE === "hosted" ? "No replies or websites need review. You can review leads in bulk under Leads." : "No automation steps awaiting approval — leads are reviewed in bulk under Data. New gates stream in live."
                     : tab === "history"
                       ? "Approved and discarded reply drafts land here for audit once you decide them."
                       : "Decided and expired gates are kept here for audit."
@@ -355,7 +355,7 @@ export const ApprovalInbox: React.FC<ApprovalInboxProps> = ({ onNavigate }) => {
                     },
                   }
                 : {
-                    label: "Open Data section",
+                    label: import.meta.env.MODE === "hosted" ? "Open leads" : "Open Data section",
                     onClick: () => onNavigate("/data"),
                   }
             }

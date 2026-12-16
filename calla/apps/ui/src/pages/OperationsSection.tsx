@@ -1770,7 +1770,7 @@ export function OperationsSection({ onNavigate }: { onNavigate: (path: string) =
 
   const lastRun: CrawlRunEntry | undefined = runs[0];
   const lastRunAt = lastRun?.started_at ?? lastRun?.startedAt ?? null;
-  const coreConfigured = !!secrets?.CORE_URL;
+  const coreConfigured = import.meta.env.MODE === "hosted" ? undefined : !!secrets?.CORE_URL;
 
   const setPausedState = async (value: boolean) => {
     if (!deploymentId) return;
@@ -1914,7 +1914,7 @@ export function OperationsSection({ onNavigate }: { onNavigate: (path: string) =
                 <Badge variant="error" className="ml-1">CORE_URL not configured</Badge>
               ) : (
                 <Badge variant={coreConfigured ? "success" : "muted"} className="ml-1">
-                  {coreConfigured ? "CORE_URL set" : "checking…"}
+                  {coreConfigured ? "CORE_URL set" : "Managed by AgentDeploy"}
                 </Badge>
               )}
             </span>
