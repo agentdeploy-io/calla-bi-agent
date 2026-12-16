@@ -45,21 +45,17 @@ use the deployed engine on the same origin. AgentDeploy handles sign-in.
 The separate self-hosted setup in `calla/` includes the additional brain
 and its screens. These require their own services.
 
-To package the managed console, start with the regular bundled bi-edge
-engine at `bi-edge/dist/worker.mjs` (without a UI wrapper). Run from the
-repository root in a clean checkout.
+To release the managed edition, start with the regular bundled bi-edge
+engine at `bi-edge/dist/worker.mjs` and stage the managed workspace from
+the repository root. Choose a new directory outside the checkout.
 
 ```bash
-cd calla
-npm ci
-npm run build:shared
-cd apps/ui
-npm run build:hosted
+python3 managed-console/package.py ../calla-release.zip
 ```
 
-Include the source tree and stage `bi-edge/dist/hosted.mjs` as
-`bi-edge/dist/worker.mjs` in the release ZIP. Keep the engine input
-separate. Never include local environment files or credentials.
+The packaging script stages the managed source and lockfiles, runs
+`npm ci` and `npm run build`, and includes the hosted Worker at the release
+entry point. See [the managed guide](./managed-console/README.md).
 
 ## Local development
 

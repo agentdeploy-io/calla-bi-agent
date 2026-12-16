@@ -18,7 +18,9 @@ for (const [, path] of assets["/"][1].matchAll(/(?:src|href)="([^"]+)"/g)) {
 // Keep the prebuilt engine byte-for-byte, including its import bindings,
 // DO class identities and scheduled handler. Require the exact esbuild
 // export shape and fail on an incompatible engine build.
-const engine = await readFile(join(root, "bi-edge/dist/worker.mjs"), "utf8");
+const input = await readFile(join(root, "bi-edge/dist/worker.mjs"), "utf8");
+const marker = "\n/* Calla managed console */\n";
+const engine = input.split(marker, 1)[0];
 const source = ts.createSourceFile("worker.mjs", engine, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
 const bindings = source.statements.flatMap(statement =>
   ts.isExportDeclaration(statement) && !statement.moduleSpecifier &&
@@ -29,8 +31,7 @@ const target = bindings[0]?.propertyName;
 if (bindings.length !== 1 || !target || !ts.isIdentifier(target)) {
   throw new Error("Expected a bundled default Worker export");
 }
-const entry = `
-;((engine) => {
+const entry = `${marker};((engine) => {
   const assets = ${JSON.stringify(assets)};
   const forward = engine.fetch.bind(engine);
   engine.fetch = (request, env, ctx) => {
