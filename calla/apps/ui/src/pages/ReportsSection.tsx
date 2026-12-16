@@ -544,7 +544,7 @@ const FlowRunDialog: React.FC<{
           {/* Q&A transcript */}
           <div>
             <div className="mb-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.05em] text-faint">
-              Q&A transcript
+              Q&amp;A transcript
             </div>
             {answers.length === 0 ? (
               <p className="text-[0.8125rem] text-muted-foreground">
