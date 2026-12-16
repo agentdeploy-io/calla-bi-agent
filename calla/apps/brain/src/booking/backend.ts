@@ -35,7 +35,7 @@ import {
   type ExternalCalendarMcp,
 } from "./mcp-client.js";
 import { googleCalendarTemplateUrl } from "./providers/shared.js";
-import type { Rep } from "./types.js";
+import type { Appointment, Rep } from "./types.js";
 
 export type BookingBackendMode = "native" | "mcp" | "both";
 
@@ -261,7 +261,7 @@ function normalizeExternalReps(raw: unknown): Rep[] {
   return out;
 }
 
-function normalizeExternalAppointments(raw: unknown): import("./types.js").Appointment[] {
+function normalizeExternalAppointments(raw: unknown): Appointment[] {
   const arr = Array.isArray(raw)
     ? raw
     : Array.isArray((raw as { events?: unknown })?.events)
@@ -269,7 +269,7 @@ function normalizeExternalAppointments(raw: unknown): import("./types.js").Appoi
       : Array.isArray((raw as { appointments?: unknown })?.appointments)
         ? ((raw as { appointments: unknown[] }).appointments)
         : [];
-  const out: import("./types.js").Appointment[] = [];
+  const out: Appointment[] = [];
   for (const item of arr) {
     if (!item || typeof item !== "object") continue;
     const rec = item as Record<string, unknown>;

@@ -1025,7 +1025,7 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({ onNavigate }) =>
                     <tr
                       key={run.id}
                       onClick={() => void openFlowRun(run.id)}
-                      title="Open the run's Q&A transcript, score and routing"
+                      title="Open the run transcript, score and routing"
                       className="cursor-pointer border-b border-border/60 align-middle last:border-0 hover:bg-surface-hover/60"
                     >
                       <td className="max-w-[10rem] truncate py-1.5 pr-3 font-mono text-[0.6875rem] text-body">
