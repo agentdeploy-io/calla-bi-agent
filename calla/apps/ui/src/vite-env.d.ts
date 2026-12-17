@@ -10,6 +10,7 @@ interface CallaRuntimeConfig {
    * empty/"none"/"self" → standalone; otherwise → marketplace).
    */
   AUTH_MODE?: string;
+  ENGINE_EVENTS?: boolean;
   /** Whitelabel console name (default "Calla"). */
   BRAND_NAME?: string;
   /** Whitelabel tagline (default "HITL Orchestration"). */

@@ -1,3 +1,4 @@
+import { useReportPresence } from "@/lib/agent-presence";
 /**
  * useAgentConnection Hook
  * ────────────────────────
@@ -140,6 +141,7 @@ function displayAttempts(stats: WsStats): number {
 
 export function useAgentConnection(agent: AgentRegistryEntry | null): UseAgentConnectionResult {
   const [status, setStatus] = useState<AgentConnectionStatus>("disconnected");
+  useReportPresence(agent?.id,status);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [lastError, setLastError] = useState<string | null>(null);
   const [reconnectAttempts, setReconnectAttempts] = useState(0);

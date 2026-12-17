@@ -1,3 +1,4 @@
+import { edgeServiceHeaders } from "./edge-service.js";
 /**
  * Shared bi-edge engine data-plane client + edge event relay.
  *
@@ -206,7 +207,8 @@ export async function sendCallaMessage(
     const frame = callaFrame(CALLA_EVENTS.message, payload);
     await fetch(`${base}/events/ingest`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...edgeServiceHeaders(base) },
+      redirect: "error",
       body: JSON.stringify(frame),
     });
   } catch (err) {

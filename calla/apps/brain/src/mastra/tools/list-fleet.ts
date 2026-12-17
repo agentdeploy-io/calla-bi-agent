@@ -1,3 +1,4 @@
+import { edgeServiceHeaders } from "../../lib/edge-service.js";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { edgeBaseUrl } from "./dispatch-edge-task.js";
@@ -17,7 +18,7 @@ export const listFleet = createTool({
     const url = `${edgeBaseUrl()}/fleet`;
     let res: Response;
     try {
-      res = await fetch(url, { headers: { accept: "application/json" } });
+      res = await fetch(url, { headers: { accept: "application/json", ...edgeServiceHeaders(url) }, redirect: "error" });
     } catch (err) {
       return {
         ok: false,

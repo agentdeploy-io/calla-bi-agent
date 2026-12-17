@@ -1,0 +1,76 @@
+{
+  "name": "replace-with-private-application",
+  "main": "application.mjs",
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "no_bundle": true,
+  "find_additional_modules": true,
+  "rules": [
+    {
+      "type": "ESModule",
+      "globs": [
+        "**/*.mjs"
+      ],
+      "fallthrough": true
+    }
+  ],
+  "vars": {
+    "PURCHASE_CHAT": "1",
+    "CORE_URL": "https://crawler.example.invalid",
+    "ENVIRONMENT": "production",
+    "BRAIN_URL": "https://brain.example.invalid",
+    "AGENT_IDS": "[\"supervisor\",\"qualifier\",\"researcher\",\"writer\",\"outreach\",\"crawler\",\"orchestrator\"]"
+  },
+  "services": [
+    {
+      "binding": "ENGINE",
+      "service": "replace-with-private-engine"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CALLA_EDGE_AGENT",
+        "class_name": "CallaEdgeAgent"
+      },
+      {
+        "name": "CALLA_ORCHESTRATOR",
+        "class_name": "CallaOrchestrator"
+      },
+      {
+        "name": "CALLA_EVENTS",
+        "class_name": "CallaEventHub"
+      },
+      {
+        "name": "CallaVoiceAgent",
+        "class_name": "CallaVoiceAgent"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "CallaEdgeAgent",
+        "CallaOrchestrator",
+        "CallaEventHub",
+        "CallaVoiceAgent"
+      ]
+    }
+  ],
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
+  "workflows": [
+    {
+      "name": "replace-with-approval-workflow",
+      "class_name": "CallaApprovalWorkflow",
+      "binding": "CALLA_APPROVAL_WORKFLOW"
+    }
+  ]
+}

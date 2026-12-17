@@ -1,3 +1,4 @@
+import { useReportPresence } from "@/lib/agent-presence";
 import { AUTH_MODE } from "@/constants/auth";
 import { visiblePoll } from "@/lib/visible-poll";
 /**
@@ -37,6 +38,7 @@ export function useAgentHealth(
   intervalMs: number = DEFAULT_AGENT_CONFIG.healthCheckInterval,
 ): UseAgentHealthResult {
   const [status, setStatus] = useState<AgentConnectionStatus>("unknown");
+  useReportPresence(agent?.id,status);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [lastChecked, setLastChecked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

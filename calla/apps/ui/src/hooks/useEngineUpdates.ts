@@ -1,3 +1,4 @@
+import { visiblePoll } from "@/lib/visible-poll";
 import { useEffect } from "react";
 import { acquireManager } from "@/lib/ws-registry";
 
@@ -8,6 +9,14 @@ type Refresh = (signal: AbortSignal, quiet: boolean) => Promise<void>;
 export function useEngineUpdates(id: string | null | undefined, refresh: Refresh) {
   useEffect(() => {
     if (!id) return;
+    // A legacy engine explicitly lacks the subscription endpoint.
+    if (window.__CALLA_CONFIG__?.ENGINE_EVENTS === false) {
+      let initial = true;
+      return visiblePoll(async signal => {
+        await refresh(signal,!initial);
+        if (!signal.aborted) initial = false;
+      },30000,0);
+    }
     let suspended = false;
     let stop: (() => void) | undefined;
     function start() {

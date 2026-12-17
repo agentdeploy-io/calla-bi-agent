@@ -1,4 +1,4 @@
-import { Agent, callable } from "agents";
+import { Agent, callable, type Connection } from "agents";
 import type { DynamicAgentClass, DynamicAgentStub } from "agents";
 import {
   CALLA_EVENTS,
@@ -15,7 +15,7 @@ import {
   type StepResult,
 } from "@calla/shared";
 import type { Env } from "../env";
-import { bookAppointment, brainConfigFromEnv } from "./brain-client";
+import { bookAppointment, brainConfigFromEnv, brainFetch } from "./brain-client";
 import type { AuditKind } from "./event-hub";
 
 /** Shape returned by the placeholder sandbox runner. */
@@ -68,6 +68,79 @@ function canonicalParams(value: unknown): string {
  */
 export class CallaEdgeAgent extends Agent<Env, CallaState> {
   initialState: CallaState = INITIAL_CALLA_STATE;
+
+  // Each named Edge object owns its conversation. Only the server can call
+  // the orchestrator with a service credential.
+  private chatRun?: { id: string; peer: Connection; controller: AbortController };
+
+  override async onConnect(peer: Connection) {
+    if (this.env.PURCHASE_CHAT !== "1") return;
+    const messages = await this.ctx.storage.get("chat.history") ?? [];
+    peer.send(JSON.stringify({ type: "cf_agent_chat_history", messages }));
+  }
+
+  override onClose(peer: Connection) {
+    if (this.chatRun?.peer.id === peer.id) this.chatRun.controller.abort();
+  }
+
+  override async onMessage(peer: Connection, raw: unknown) {
+    if (this.env.PURCHASE_CHAT !== "1") return;
+    if (typeof raw !== "string" || raw.length > 200000) return;
+    let frame;
+    try { frame = JSON.parse(raw); } catch { return; }
+    if (frame?.type === "cf_agent_use_chat_reset") {
+      this.chatRun?.controller.abort();
+      await this.ctx.storage.delete("chat.history");
+      peer.send(JSON.stringify({type:"cf_agent_chat_reset_ack"}));
+      return;
+    }
+    const id = frame?.id;
+    if (typeof id !== "string" || id.length > 128) return;
+    if (frame.type === "cf_agent_chat_request_cancel") {
+      if (this.chatRun?.id === id && peer.id === this.chatRun.peer.id) this.chatRun.controller.abort();
+      return;
+    }
+    if (frame.type !== "cf_agent_use_chat_request") return;
+    const finish = (text: string) => peer.send(JSON.stringify({
+      type:"cf_agent_use_chat_response", id, done:true,
+      body: text ? JSON.stringify({type:"text-delta", delta:text}) : "",
+    }));
+    if (this.chatRun) return finish("A chat request is still in progress.");
+    const cfg = brainConfigFromEnv(this.env);
+    if (!cfg?.token) return finish("Authenticated brain access is unavailable.");
+    const controller = new AbortController();
+    this.chatRun = { id, peer, controller };
+    const timer = setTimeout(() => controller.abort(), 90000);
+    try {
+      const turn = JSON.parse(frame.init.body).messages.at(-1);
+      if (turn.role !== "user" || !Array.isArray(turn.parts) ||
+          turn.parts.some((p: any) => p.type !== "text" || typeof p.text !== "string"))
+        return finish("Only text messages are supported in this chat.");
+      const content = turn.parts.map((p: {text:string}) => p.text).join("").trim();
+      if (!content || content.length > 12000) return finish("Enter between 1 and 12000 characters.");
+      type Turn = {role:string;content:string;timestamp:string};
+      const history = await this.ctx.storage.get<Turn[]>("chat.history") ?? [];
+      const user = {role:"user", content, timestamp:new Date().toISOString()};
+      const messages = [...history,user].map(({role,content}) => ({role,content}));
+      const response = await brainFetch(cfg,"/agents/orchestrator/generate",{
+        method:"POST", redirect:"manual", signal:controller.signal,
+        body:JSON.stringify({messages:[{role:"system",content:"Calla Edge conversation with role: "+this.name},...messages]}),
+      });
+      if (!response.ok) return finish("The Calla brain returned HTTP " + response.status + ".");
+      const {text} = await response.json<{text?:string}>();
+      if (!text) return finish("The brain returned no text. Check pending approvals.");
+      if (controller.signal.aborted) return;
+      const turns = [...history,user,{role:"assistant",content:text,timestamp:new Date().toISOString()}].slice(-30);
+      while (turns.length && JSON.stringify(turns).length > 28000) turns.splice(0,2);
+      await this.ctx.storage.put("chat.history",turns);
+      finish(text);
+    } catch {
+      if (peer.readyState === 1) finish(controller.signal.aborted ? "" : "Calla could not complete the request.");
+    } finally {
+      clearTimeout(timer);
+      delete this.chatRun;
+    }
+  }
 
   // ── Public RPC ───────────────────────────────────────────────────────────
 

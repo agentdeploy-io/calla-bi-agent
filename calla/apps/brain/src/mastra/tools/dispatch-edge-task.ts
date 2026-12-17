@@ -1,3 +1,4 @@
+import { edgeServiceHeaders } from "../../lib/edge-service.js";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import type { StepResult } from "@calla/shared";
@@ -48,7 +49,8 @@ export const dispatchEdgeTask = createTool({
     try {
       res = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...edgeServiceHeaders(url) },
+        redirect: "error",
         body: JSON.stringify(step),
       });
     } catch (err) {

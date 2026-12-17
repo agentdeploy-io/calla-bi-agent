@@ -329,6 +329,17 @@ const ENDPOINTS = [
 export const app = new Hono();
 
 // Permissive CORS — the Manager UI is served cross-origin (Vite proxy / edge).
+// Managed deployments always enter through the purchase gateway.
+if (process.env.CALLA_PURCHASE_ONLY === "1") {
+  const credential = process.env.CALLA_TOKEN;
+  if (!credential) throw new Error("Missing purchase service credential");
+  app.use("*", async (c, next) => {
+    if (c.req.path === "/health" && c.req.method === "GET") return next();
+    if (c.req.header("Authorization") !== "Bearer " + credential) return c.json({ error: "Unauthorized" }, 401);
+    if (c.req.path === "/auth" || c.req.path.startsWith("/auth/")) return c.notFound();
+    return next();
+  });
+}
 app.use("*", cors());
 
 // Self-hosted (standalone) auth sub-app. Mounted BEFORE the bearer middleware

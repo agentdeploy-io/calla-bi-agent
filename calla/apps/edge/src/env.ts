@@ -147,6 +147,7 @@ export interface Env {
    * the builtin persona with no live tools (availability/booking disabled).
    */
   BRAIN_URL?: string;
+  PURCHASE_CHAT?: string;
   /**
    * Service token sent as `Authorization: Bearer` to the brain. Must equal
    * the brain's CALLA_TOKEN (the brain's static service-token auth path).

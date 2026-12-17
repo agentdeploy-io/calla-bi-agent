@@ -1,3 +1,4 @@
+import { usePresence } from "@/lib/agent-presence";
 /**
  * Sidebar — Calla primary navigation
  * ──────────────────────────────────
@@ -79,19 +80,24 @@ export const Sidebar = React.memo<SidebarProps>(({ route, onNavigate, className 
     return map;
   }, [approvals]);
 
+  const presence = usePresence();
   const statusByAgent = React.useMemo(() => {
     const map = new Map<string, AgentStatus>();
     for (const agent of agents) {
+      const connection = presence.get(agent.id);
+      if (agent.runtime === "edge" && !connection && !pendingByAgent.get(agent.id) &&
+          !events.some(e=>e.agentId===agent.id) && !agent.deploymentStatus) continue;
       map.set(
         agent.id,
         deriveAgentStatus(agent, {
+          connection,
           pendingCount: pendingByAgent.get(agent.id) ?? 0,
           events: events.filter((e) => e.agentId === agent.id),
         }),
       );
     }
     return map;
-  }, [agents, pendingByAgent, events]);
+  }, [agents, pendingByAgent, events, presence]);
 
   const isAgentRoute = route.view === "agent-detail";
 

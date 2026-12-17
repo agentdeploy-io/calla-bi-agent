@@ -184,14 +184,8 @@ class CallaPCMTTS implements TTSProvider {
       )) as unknown as Response;
       if (!response.ok) {
         const detail = await response.text().catch(() => "");
-        // Full body + headers so we can read the REAL internalCode (3036 quota
-        // vs 3040 out-of-capacity vs other) and any Retry-After hint.
-        const headers = Object.fromEntries(
-          response.headers ? Array.from(response.headers.entries()) : [],
-        );
-        console.error(
-          `[calla-voice] TTS ${response.status} FULL: ${detail} | headers=${JSON.stringify(headers)}`,
-        );
+        console.error("[calla-voice] TTS failed", response.status,
+          response.headers?.get("retry-after"), detail.match(/30(?:36|40)/)?.[0]);
         return null;
       }
       return await response.arrayBuffer();
