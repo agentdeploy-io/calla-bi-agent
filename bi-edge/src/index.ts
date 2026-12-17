@@ -296,10 +296,6 @@ export class BiEdgeAgent {
       return withCors(await handleDataApi(request, env, db as any));
     }
 
-    if (url.pathname === "/cmd/crawl-status") {
-      return withCors(await this.handleCrawlStatus(env));
-    }
-
     if (url.pathname === "/cmd/verticals" || url.pathname.startsWith("/cmd/verticals/")) {
       return withCors(await this.handleVerticals(request, db));
     }
@@ -702,7 +698,7 @@ export class BiEdgeAgent {
     if (request.method === "GET") {
       const status: Record<string, boolean> = {};
       for (const k of secretKeys) {
-        status[k] = !!env[k];
+        status[k] = k === "CORE_URL" ? !!(env.AD_CORE_URL ?? env.CORE_URL) : !!env[k];
       }
       return json({ secrets: status });
     }
@@ -712,23 +708,6 @@ export class BiEdgeAgent {
       }, 400);
     }
     return json({ error: "Method not allowed" }, 405);
-  }
-
-  private async handleCrawlStatus(env: Record<string, unknown>): Promise<Response> {
-    const coreUrl = String(env.AD_CORE_URL ?? env.CORE_URL ?? "").replace(/\/$/, "");
-    if (!coreUrl) {
-      return json({ available: false, error: "CORE_URL not configured" });
-    }
-    try {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 3000);
-      const res = await fetch(`${coreUrl}/status`, { signal: ctrl.signal });
-      clearTimeout(t);
-      if (!res.ok) return json({ available: false, error: `core ${res.status}` });
-      return json({ available: true, ...(await res.json()) as object });
-    } catch (e: any) {
-      return json({ available: false, error: e.message ?? "unreachable" });
-    }
   }
 
   /**
@@ -1150,6 +1129,23 @@ const CRON_EXPR_TO_NAME: Record<string, string> = {
   "0 3 * * *": "housekeeping",
 };
 
+// A loaded Durable Object facet shares its outbound budget across requests.
+// Status depends only on the paired runtime, never on tenant SQLite state.
+async function crawlStatus(env: Env): Promise<Response> {
+  const origin = (env.AD_CORE_URL ?? env.CORE_URL ?? "").replace(/\/$/, "");
+  if (!origin) return json({ available: false, error: "CORE_URL not configured" });
+  try {
+    const response = await fetch(`${origin}/status`, {
+      signal: AbortSignal.timeout(3000),
+      redirect: "manual",
+    });
+    if (!response.ok) return json({ available: false, error: `core ${response.status}` });
+    return json({ ...(await response.json() as object), available: true });
+  } catch (error) {
+    return json({ available: false, error: error instanceof Error ? error.message : "unreachable" });
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === "OPTIONS") {
@@ -1165,6 +1161,11 @@ export default {
         worker: "bi-edge",
         version: "0.1.0",
       }));
+    }
+
+    if (url.pathname === "/cmd/crawl-status") {
+      if (request.method !== "GET") return withCors(json({ error: "Method not allowed" }, 405));
+      return withCors(await crawlStatus(env));
     }
 
     const id = env.BI_EDGE.idFromName("default");
