@@ -1,3 +1,4 @@
+import { visiblePoll } from "@/lib/visible-poll";
 /**
  * Console data contexts
  * ─────────────────────
@@ -80,19 +81,19 @@ function useEdgeAgentStates(): Record<string, Record<string, unknown> | null> {
     if (agentIds.length === 0) return;
     let cancelled = false;
 
-    const fetchAll = async () => {
+    const fetchAll = async (signal: AbortSignal) => {
       const results = await Promise.allSettled(
         agentIds.map(async (id) => {
           const res = await authFetch(`/state/${encodeURIComponent(id)}`, {
             headers: { Accept: "application/json" },
-            signal: AbortSignal.timeout(8000),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
           });
           if (!res.ok) throw new Error(`state fetch ${res.status}`);
           const data = (await res.json()) as { state?: Record<string, unknown> | null };
           return [id, data.state ?? null] as const;
         }),
       );
-      if (cancelled) return;
+      if (cancelled || signal.aborted) return;
       // Merge, never wholesale-replace: a transiently failing agent keeps its
       // last known snapshot (a wholesale clear would demote it to frames,
       // which is exactly the phantom-approval path we're fixing).
@@ -105,11 +106,10 @@ function useEdgeAgentStates(): Record<string, Record<string, unknown> | null> {
       });
     };
 
-    fetchAll();
-    const interval = setInterval(fetchAll, AGENT_STATE_POLL_MS);
+    const stop = visiblePoll(fetchAll, AGENT_STATE_POLL_MS, 0);
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentIdsKey]);

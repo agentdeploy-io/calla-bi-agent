@@ -1,3 +1,4 @@
+import { visiblePoll } from "@/lib/visible-poll";
 /**
  * ConversationsSection — /conversations
  * ─────────────────────────────────────
@@ -345,12 +346,13 @@ export const ConversationsSection: React.FC<ConversationsSectionProps> = ({ onNa
   // ─── List loading + 5s auto-refresh (mounted only) ─────────────
 
   const loadList = React.useCallback(
-    async (opts?: { quiet?: boolean }) => {
+    async (opts?: { quiet?: boolean; signal?: AbortSignal }) => {
       if (!opts?.quiet) setListLoading(true);
       const res = await conversationsClient.list(
         platform === "all" ? undefined : platform,
-        LIST_LIMIT,
+        LIST_LIMIT, opts?.signal,
       );
+      if (opts?.signal?.aborted) return;
       setListResult(res);
       if (!opts?.quiet) setListLoading(false);
     },
@@ -359,17 +361,15 @@ export const ConversationsSection: React.FC<ConversationsSectionProps> = ({ onNa
 
   React.useEffect(() => {
     void loadList();
-    const timer = setInterval(() => {
-      void loadList({ quiet: true });
-    }, REFRESH_INTERVAL_MS);
-    return () => clearInterval(timer);
+    return visiblePoll((signal) => loadList({ quiet: true, signal }), REFRESH_INTERVAL_MS);
   }, [loadList]);
 
   // ─── Detail loading ────────────────────────────────────────────
 
-  const loadDetail = React.useCallback(async (id: string, opts?: { quiet?: boolean }) => {
+  const loadDetail = React.useCallback(async (id: string, opts?: { quiet?: boolean; signal?: AbortSignal }) => {
     if (!opts?.quiet) setDetailLoading(true);
-    const res = await conversationsClient.get(id);
+    const res = await conversationsClient.get(id, opts?.signal);
+    if (opts?.signal?.aborted) return res;
     setDetail((prev) => {
       // Don't clobber a newer selection's detail with a stale response.
       return res.data?.id === id || res.data === null ? res : prev;
@@ -393,10 +393,7 @@ export const ConversationsSection: React.FC<ConversationsSectionProps> = ({ onNa
   // the optimistic bubble is never replaced by a pre-send snapshot).
   React.useEffect(() => {
     if (!selectedId) return;
-    const timer = setInterval(() => {
-      if (!sending) void loadDetail(selectedId, { quiet: true });
-    }, REFRESH_INTERVAL_MS);
-    return () => clearInterval(timer);
+    if (!sending) return visiblePoll((signal) => loadDetail(selectedId, { quiet: true, signal }), REFRESH_INTERVAL_MS);
   }, [selectedId, sending, loadDetail]);
 
   const conversations = listResult?.data?.conversations ?? [];

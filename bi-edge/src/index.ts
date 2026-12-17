@@ -1,3 +1,4 @@
+import { EngineEvents } from "./engine-events.js";
 /// <reference types="@cloudflare/workers-types" />
 
 export * from "./db/index.js";
@@ -177,6 +178,7 @@ export class BiEdgeAgent {
   private env: Env;
   private db: CfSqlDatabase | null = null;
   private journalReconciled = false;
+  private readonly updates = new EngineEvents();
 
   constructor(state: DurableObjectState, env: Env) {
     this.state = state;
@@ -212,6 +214,15 @@ export class BiEdgeAgent {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === "/cmd/events") return this.updates.connect(request);
+    const response = await this.route(request);
+    // Includes Core's authenticated inbound sync and run-complete callbacks.
+    // Reads must never invalidate themselves.
+    if (response.ok && !["GET", "HEAD", "OPTIONS"].includes(request.method)) this.updates.changed();
+    return response;
+  }
+
+  private async route(request: Request): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
@@ -409,6 +420,7 @@ export class BiEdgeAgent {
     const env = this.env as Record<string, unknown>;
     const now = Date.now();
 
+    let ran = false;
     for (const s of SCHEDULE_MANIFEST) {
       const name = s.name;
       if (getSetting(db as any, `cron_enabled:${name}`) === "0") continue;
@@ -420,6 +432,7 @@ export class BiEdgeAgent {
       const due = lastRunMs === 0 || cronWasDue(expr, lastRunMs, now);
       if (!due) continue;
 
+      ran = true;
       // Record before running so a long run (crawl) can't re-trigger itself.
       setSetting(db as any, `cron_last_run:${name}`, new Date(now).toISOString());
       const handler = CRON_NAME_MAP[name];
@@ -431,6 +444,7 @@ export class BiEdgeAgent {
       }
     }
 
+    if (ran) this.updates.changed();
     await this.rescheduleAlarms();
   }
 

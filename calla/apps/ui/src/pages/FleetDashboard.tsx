@@ -1,3 +1,4 @@
+import { useEngineUpdates } from "@/hooks/useEngineUpdates";
 /**
  * FleetDashboard — Screen A
  * ─────────────────────────
@@ -282,14 +283,15 @@ const PipelineCard: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
   } | null>(null);
   const [crawl, setCrawl] = React.useState<CrawlStatus | null>(null);
 
-  const load = React.useCallback(async () => {
+  const load = React.useCallback(async (signal: AbortSignal) => {
     if (!deploymentId) return;
     try {
       const [s, p, cs] = await Promise.all([
-        authFetch(`/d/${deploymentId}/cmd/schedules`, { signal: AbortSignal.timeout(8000) }),
-        authFetch(`/d/${deploymentId}/cmd/pipeline`, { signal: AbortSignal.timeout(8000) }),
-        authFetch(`/d/${deploymentId}/cmd/crawl-status`, { signal: AbortSignal.timeout(8000) }),
+        authFetch(`/d/${deploymentId}/cmd/schedules`, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) }),
+        authFetch(`/d/${deploymentId}/cmd/pipeline`, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) }),
+        authFetch(`/d/${deploymentId}/cmd/crawl-status`, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) }),
       ]);
+      if (signal.aborted) return;
       if (cs.ok) setCrawl((await cs.json()) as CrawlStatus);
       if (!s.ok) return;
       const sj = (await s.json()) as {
@@ -319,13 +321,7 @@ const PipelineCard: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
     }
   }, [deploymentId]);
 
-  // Live state: poll every 5s so running crawls, results and errors show up
-  // without a manual refresh.
-  React.useEffect(() => {
-    load();
-    const id = setInterval(load, 5000);
-    return () => clearInterval(id);
-  }, [load]);
+  useEngineUpdates(deploymentId, load);
 
   if (!deploymentId || !info) return null;
 

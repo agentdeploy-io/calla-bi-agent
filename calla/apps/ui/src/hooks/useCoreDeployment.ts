@@ -1,3 +1,4 @@
+import { visiblePoll } from "@/lib/visible-poll";
 /**
  * useCoreDeployment Hook
  * ───────────────────────
@@ -68,15 +69,16 @@ export function useCoreDeployment(deploymentId: string): UseCoreDeploymentResult
     if (!deploymentId) return;
     let cancelled = false;
 
-    const fetchData = async () => {
+    const fetchData = async (signal: AbortSignal) => {
+      const options = { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) };
       try {
         const [tasksRes, supervRes, eventsRes] = await Promise.allSettled([
-          authFetch(`${apiBase}/v1/core/${deploymentId}/tasks`),
-          authFetch(`${apiBase}/v1/core/${deploymentId}/supervision`),
-          authFetch(`${apiBase}/v1/core/${deploymentId}/events?limit=50`),
+          authFetch(`${apiBase}/v1/core/${deploymentId}/tasks`, options),
+          authFetch(`${apiBase}/v1/core/${deploymentId}/supervision`, options),
+          authFetch(`${apiBase}/v1/core/${deploymentId}/events?limit=50`, options),
         ]);
 
-        if (cancelled) return;
+        if (cancelled || signal.aborted) return;
 
         if (tasksRes.status === "fulfilled" && tasksRes.value.ok) {
           const data = await tasksRes.value.json();
@@ -101,11 +103,10 @@ export function useCoreDeployment(deploymentId: string): UseCoreDeploymentResult
       }
     };
 
-    fetchData();
-    const interval = setInterval(fetchData, 15000);
+    const stop = visiblePoll(fetchData, 15000, 0);
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      stop();
     };
   }, [deploymentId, refreshKey]);
 

@@ -1,3 +1,4 @@
+import { visiblePoll } from "@/lib/visible-poll";
 /**
  * useAuth Hook + AuthProvider
  * ─────────────────────────────
@@ -136,10 +137,11 @@ interface SessionApiResponse {
  * Verify the Better Auth session by calling the marketplace API.
  * Only works on *.agentdeploy.io subdomains (cookies are same-domain).
  */
-async function verifySession(): Promise<{ user: AuthUser; token: string } | null> {
+async function verifySession(signal?: AbortSignal): Promise<{ user: AuthUser; token: string } | null> {
   try {
     const response = await fetch(`${MARKETPLACE_URL}/api/edge/session`, {
       method: "GET",
+      signal,
       credentials: "include", // send better-auth.session_token cookie
       headers: { Accept: "application/json" },
     });
@@ -347,7 +349,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  const checkAuth = React.useCallback(async () => {
+  const checkAuth = React.useCallback(async (signal?: AbortSignal) => {
     // Local dev — always authenticated
     if (AUTH_DISABLED) {
       setState({
@@ -445,7 +447,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // ─── Subdomain Path: Better Auth Session ────────────────
     // Verify the Better Auth session via the marketplace API.
     // The cookie is sent automatically (same parent domain).
-    const session = await verifySession();
+    const session = await verifySession(signal);
+    if (signal?.aborted) return;
 
     if (!session) {
       setState({
@@ -481,10 +484,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   React.useEffect(() => {
     if (AUTH_DISABLED) return;
     if (AUTH_MODE === "standalone") return;
-    const interval = setInterval(() => {
-      checkAuth();
-    }, AUTH_CHECK_INTERVAL_MS);
-    return () => clearInterval(interval);
+    return visiblePoll(checkAuth, AUTH_CHECK_INTERVAL_MS);
   }, [checkAuth]);
 
   // Re-check on window focus (also the only re-check cadence in standalone).

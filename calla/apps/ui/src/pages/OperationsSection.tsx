@@ -1,3 +1,5 @@
+import { visiblePoll } from "@/lib/visible-poll";
+import { useEngineUpdates } from "@/hooks/useEngineUpdates";
 /**
  * OperationsSection — /operations
  * ───────────────────────────────
@@ -635,9 +637,9 @@ function ScraperBuilderPanel({
   // Poll the LLM generation task.
   React.useEffect(() => {
     if (!genTask || genTask.state !== "running") return;
-    const id = setInterval(async () => {
+    return visiblePoll(async (signal) => {
       try {
-        const res = await authFetch(`${proxyBase(deploymentId)}/cmd/scrapers/generate/${genTask.id}`, { signal: AbortSignal.timeout(10000) });
+        const res = await authFetch(`${proxyBase(deploymentId)}/cmd/scrapers/generate/${genTask.id}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) });
         if (!res.ok) return;
         const j = (await res.json()) as { state: string; result?: GeneratedScraper; error?: string };
         if (j.state === "done" && j.result) {
@@ -654,15 +656,14 @@ function ScraperBuilderPanel({
         /* transient — keep polling */
       }
     }, 2500);
-    return () => clearInterval(id);
   }, [genTask, deploymentId]);
 
   // Poll the sandboxed smoke-test task.
   React.useEffect(() => {
     if (!testTask || testTask.state !== "running") return;
-    const id = setInterval(async () => {
+    return visiblePoll(async (signal) => {
       try {
-        const res = await authFetch(`${proxyBase(deploymentId)}/cmd/scrapers/test/${testTask.id}`, { signal: AbortSignal.timeout(10000) });
+        const res = await authFetch(`${proxyBase(deploymentId)}/cmd/scrapers/test/${testTask.id}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) });
         if (!res.ok) return;
         const j = (await res.json()) as { state: string; result?: { ok: boolean; hits?: Array<{ url: string; title: string; description: string }>; error?: string }; error?: string };
         if (j.state === "failed") {
@@ -681,7 +682,6 @@ function ScraperBuilderPanel({
         /* transient — keep polling */
       }
     }, 2500);
-    return () => clearInterval(id);
   }, [testTask, deploymentId]);
 
   const generate = async () => {
@@ -1089,30 +1089,22 @@ function VerticalsPanel({
   // Poll the source test until it finishes (core does the work async).
   React.useEffect(() => {
     if (!test || test.state !== "running" || !test.taskId) return;
-    let cancelled = false;
-    const poll = async () => {
+    return visiblePoll(async (signal) => {
       try {
         const res = await authFetch(`${proxyBase(deploymentId)}/cmd/sources/test/${test.taskId}`, {
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
         });
         if (!res.ok) throw new Error(`${res.status}`);
         const j = (await res.json()) as { state: "running" | "done" | "failed"; candidates?: Array<{ name: string; website?: string; description?: string }>; error?: string };
-        if (cancelled) return;
-        if (j.state === "running") {
-          setTimeout(poll, 2000);
-        } else {
+        if (signal.aborted) return;
+        if (j.state !== "running") {
           setTest((t) => (t && t.taskId === test.taskId ? { ...t, state: j.state, candidates: j.candidates, error: j.error } : t));
         }
       } catch (err) {
-        if (cancelled) return;
+        if (signal.aborted) return;
         setTest((t) => (t && t.taskId === test.taskId ? { ...t, state: "failed", error: err instanceof Error ? err.message : "poll failed" } : t));
       }
-    };
-    const timer = setTimeout(poll, 2000);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    }, 2000);
   }, [test, deploymentId]);
 
   if (error) return <ErrorNote message={error} onRetry={load} />;
@@ -1638,28 +1630,30 @@ export function OperationsSection({ onNavigate }: { onNavigate: (path: string) =
     refetch: () => void;
   };
 
-  const loadAll = React.useCallback(async (quiet = false) => {
+  const loadAll = React.useCallback(async (quiet = false, signal?: AbortSignal) => {
     if (!deploymentId) return;
     if (!quiet) {
       setSchedulesLoading(true);
       setSchedulesError(null);
     }
+    const timeout = (ms: number) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
     try {
       const [schedRes, sentRes, repliesRes, secretsRes, settingsRes, pipelineRes, campaignRes, scrapersRes, manychatRes, blacklistRes, optedOutRes, resolvedRes] =
         await Promise.all([
-          authFetch(`${proxyBase(deploymentId)}/cmd/schedules`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/sent?limit=20`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/replies?status=pending`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/secrets`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/settings`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/pipeline`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/campaign`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/scrapers`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/manychat`, { signal: AbortSignal.timeout(15000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/blacklist`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/data?status=opted_out&pageSize=50`, { signal: AbortSignal.timeout(10000) }),
-          authFetch(`${proxyBase(deploymentId)}/cmd/replies?status=resolved&limit=20`, { signal: AbortSignal.timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/schedules`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/sent?limit=20`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/replies?status=pending`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/secrets`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/settings`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/pipeline`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/campaign`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/scrapers`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/manychat`, { signal: timeout(15000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/blacklist`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/data?status=opted_out&pageSize=50`, { signal: timeout(10000) }),
+          authFetch(`${proxyBase(deploymentId)}/cmd/replies?status=resolved&limit=20`, { signal: timeout(10000) }),
         ]);
+      if (signal?.aborted) return;
       if (schedRes.ok) {
         const j = (await schedRes.json()) as { schedules: OpSchedule[]; paused: boolean };
         setSchedules(j.schedules ?? []);
@@ -1714,19 +1708,15 @@ export function OperationsSection({ onNavigate }: { onNavigate: (path: string) =
         });
       }
     } catch (err) {
-      if (!quiet) setSchedulesError(err instanceof Error ? err.message : "Failed to load operations state");
+      if (!quiet && !signal?.aborted) setSchedulesError(err instanceof Error ? err.message : "Failed to load operations state");
     } finally {
       if (!quiet) setSchedulesLoading(false);
     }
   }, [deploymentId]);
 
-  React.useEffect(() => {
-    loadAll();
-    // Background poll so schedules / sent rows / drafts / funnel update in
-    // place while you're working — no manual refresh needed.
-    const id = setInterval(() => loadAll(true), 5000);
-    return () => clearInterval(id);
-  }, [loadAll]);
+  const refreshEngine = React.useCallback((signal: AbortSignal, quiet: boolean) =>
+    loadAll(quiet, signal), [loadAll]);
+  useEngineUpdates(deploymentId, refreshEngine);
 
   const addBlacklistEntry = async () => {
     if (!deploymentId || !blId.trim()) return;

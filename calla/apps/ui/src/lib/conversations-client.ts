@@ -161,8 +161,8 @@ export interface ConversationsClient {
   enabled: boolean;
   /** Resolved brain base URL. */
   baseUrl: string;
-  list(platform?: string, limit?: number): Promise<ConversationsResult<ConversationListData>>;
-  get(id: string): Promise<ConversationsResult<ConversationDetail>>;
+  list(platform?: string, limit?: number, signal?: AbortSignal): Promise<ConversationsResult<ConversationListData>>;
+  get(id: string, signal?: AbortSignal): Promise<ConversationsResult<ConversationDetail>>;
   send(id: string, text: string): Promise<ConversationsResult<SendMessageData>>;
   setTakeover(id: string, on: boolean): Promise<ConversationsResult<SetTakeoverData>>;
   remove(id: string): Promise<ConversationsResult<RemoveConversationData>>;
@@ -341,7 +341,7 @@ export function createConversationsClient(
   async function request(
     action: string,
     path: string,
-    init?: { method?: string; body?: unknown },
+    init?: { method?: string; body?: unknown; signal?: AbortSignal },
   ): Promise<{ data: unknown; status: number | null; error: string | null }> {
     if (!enabled) {
       return { data: null, status: null, error: CONVERSATIONS_CLIENT_DISABLED };
@@ -354,7 +354,7 @@ export function createConversationsClient(
           ...(init?.body !== undefined ? { "Content-Type": "application/json" } : {}),
         },
         ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-        signal: AbortSignal.timeout(15000),
+        signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
       });
       if (!res.ok) {
         // Surface the provider's own message when the brain sends a JSON body
@@ -394,10 +394,11 @@ export function createConversationsClient(
     enabled,
     baseUrl: base,
 
-    async list(platform?: string, limit = 50): Promise<ConversationsResult<ConversationListData>> {
+    async list(platform?: string, limit = 50, signal?: AbortSignal): Promise<ConversationsResult<ConversationListData>> {
       const { data, status, error } = await request(
         "listConversations",
         `/conversations${query({ platform, limit })}`,
+        { signal },
       );
       if (error) return failResult<ConversationListData>({ disabled: !enabled, status, error });
       const rec = asRecord(data);
@@ -413,10 +414,11 @@ export function createConversationsClient(
       return okResult({ conversations, total }, status);
     },
 
-    async get(id: string): Promise<ConversationsResult<ConversationDetail>> {
+    async get(id: string, signal?: AbortSignal): Promise<ConversationsResult<ConversationDetail>> {
       const { data, status, error } = await request(
         "getConversation",
         `/conversations/${idPath(id)}`,
+        { signal },
       );
       if (error) return failResult<ConversationDetail>({ disabled: !enabled, status, error });
       const detail = mapDetail(data, id);

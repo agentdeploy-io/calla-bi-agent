@@ -65,7 +65,7 @@ export interface MastraClient {
   /** Resolved brain base URL. */
   baseUrl: string;
   /** Suspended runs for an agent, mapped to unified ApprovalRequest entities. */
-  listSuspendedRuns(agentId: string): Promise<ApprovalRequest[]>;
+  listSuspendedRuns(agentId: string, signal?: AbortSignal): Promise<ApprovalRequest[]>;
   /** Resume a suspended tool call (optionally with edited args). */
   approveToolCall(agentId: string, input: ToolCallDecisionInput): Promise<void>;
   /** Decline a suspended tool call — the run resumes with a rejection. */
@@ -219,12 +219,12 @@ export function createMastraClient(baseUrl: string = getBrainUrl()): MastraClien
     enabled,
     baseUrl: base,
 
-    async listSuspendedRuns(agentId: string): Promise<ApprovalRequest[]> {
+    async listSuspendedRuns(agentId: string, signal?: AbortSignal): Promise<ApprovalRequest[]> {
       if (!enabled) return [];
       try {
         const res = await authFetch(`${agentBase(agentId)}/suspended-runs`, {
           headers: { Accept: "application/json" },
-          signal: AbortSignal.timeout(10000),
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
         });
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
         const data: unknown = await res.json();

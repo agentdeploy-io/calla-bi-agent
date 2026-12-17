@@ -30,7 +30,7 @@ const registry = new Map<string, RegistryEntry>();
 export interface AcquiredManager {
   manager: WsLifecycleManager;
   /** Decrement the ref count; idempotent per acquire() call. */
-  release: () => void;
+  release: (immediate?: boolean) => void;
 }
 
 /**
@@ -62,11 +62,16 @@ export function acquireManager(
   let released = false;
   return {
     manager: owned.manager,
-    release: () => {
+    release: (immediate = false) => {
       if (released) return;
       released = true;
       owned.refCount -= 1;
       if (owned.refCount > 0 || owned.releaseTimer !== null) return;
+      if (immediate) {
+        owned.manager.close();
+        if (registry.get(key) === owned) registry.delete(key);
+        return;
+      }
       owned.releaseTimer = setTimeout(() => {
         owned.releaseTimer = null;
         if (owned.refCount > 0) return; // re-acquired during the grace window

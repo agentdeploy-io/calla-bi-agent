@@ -1,3 +1,4 @@
+import { visiblePoll } from "@/lib/visible-poll";
 /**
  * useAgentHealth Hook
  * ────────────────────
@@ -41,9 +42,9 @@ export function useAgentHealth(
 
   const failureCountRef = useRef(0);
   const isMountedRef = useRef(true);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const checkHealth = useCallback(async () => {
+
+  const checkHealth = useCallback(async (signal: AbortSignal) => {
     if (!agent || !isMountedRef.current) return;
 
     // Non-edge runtimes (core/brain/classifier) have no HTTP health
@@ -76,10 +77,10 @@ export function useAgentHealth(
 
       const response = await authFetch(healthUrl, {
         method: "GET",
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
       });
 
-      if (!isMountedRef.current) return;
+      if (signal.aborted || !isMountedRef.current) return;
 
       if (response.ok) {
         const latency = Math.round(performance.now() - startTime);
@@ -91,7 +92,7 @@ export function useAgentHealth(
         throw new Error(`Health check returned ${response.status}`);
       }
     } catch (err) {
-      if (!isMountedRef.current) return;
+      if (signal.aborted || !isMountedRef.current) return;
 
       failureCountRef.current += 1;
       setLatencyMs(null);
@@ -138,29 +139,10 @@ export function useAgentHealth(
     // (many agents polling at the exact same time creates proxy noise)
     const jitter = Math.random() * 2000;
 
-    const initialTimer = setTimeout(() => {
-      checkHealth();
-
-      // Set up polling after initial check
-      intervalRef.current = setInterval(checkHealth, intervalMs);
-    }, jitter);
-
-    // Check when tab becomes visible again
-    const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        checkHealth();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
+    const stop = visiblePoll(checkHealth, intervalMs, jitter);
     return () => {
       isMountedRef.current = false;
-      clearTimeout(initialTimer);
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      stop();
     };
   }, [agent, checkHealth, intervalMs]);
 

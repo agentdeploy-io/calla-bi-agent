@@ -1,3 +1,5 @@
+import { visiblePoll } from "@/lib/visible-poll";
+import { useEngineUpdates } from "@/hooks/useEngineUpdates";
 /**
  * useApprovals — Unified HITL Approval State
  * ──────────────────────────────────────────
@@ -112,8 +114,7 @@ export interface UseApprovalsResult {
 
 const MASTRA_POLL_INTERVAL_MS = 5_000;
 
-/** How often the inbox re-polls the engine for pending reply drafts. */
-const REPLY_DRAFT_POLL_MS = 15_000;
+
 
 /** Engine cap for GET /cmd/data pageSize. */
 const WEBSITE_POOL_PAGE_SIZE = 500;
@@ -370,9 +371,9 @@ export function useApprovals(options: UseApprovalsOptions = {}): UseApprovalsRes
   const websitePool = useLeads(websitePoolFilters, 1, WEBSITE_POOL_PAGE_SIZE, deploymentId);
   const { update: updateRow } = useUpdateLead(deploymentId);
 
-  // ── Reply drafts (replies_log) — polled, independent of the leads fetch ──
+  // ── Reply drafts (replies_log) — event-driven, independent of the leads fetch ──
   const [replyDrafts, setReplyDrafts] = useState<Record<string, unknown>[]>([]);
-  const fetchReplyDrafts = useCallback(async () => {
+  const fetchReplyDrafts = useCallback(async (signal?: AbortSignal) => {
     if (!deploymentId) {
       setReplyDrafts([]);
       return;
@@ -380,9 +381,9 @@ export function useApprovals(options: UseApprovalsOptions = {}): UseApprovalsRes
     try {
       const res = await authFetch(`/d/${deploymentId}/cmd/replies?status=pending`, {
         headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(10000),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
       });
-      if (!res.ok) return; // keep last known list on transient errors
+      if (signal?.aborted || !res.ok) return; // keep last known list on transient errors
       const json = (await res.json()) as { replies?: Record<string, unknown>[] };
       // rowToApproval resolves rowKey via str(row.key) — normalise the
       // numeric replies_log id into a string key.
@@ -394,7 +395,7 @@ export function useApprovals(options: UseApprovalsOptions = {}): UseApprovalsRes
 
   // ── Reply history (sent + discarded drafts — read-only audit view) ──
   const [replyHistory, setReplyHistory] = useState<Record<string, unknown>[]>([]);
-  const fetchReplyHistory = useCallback(async () => {
+  const fetchReplyHistory = useCallback(async (signal?: AbortSignal) => {
     if (!deploymentId) {
       setReplyHistory([]);
       return;
@@ -402,9 +403,9 @@ export function useApprovals(options: UseApprovalsOptions = {}): UseApprovalsRes
     try {
       const res = await authFetch(`/d/${deploymentId}/cmd/replies?status=resolved&limit=50`, {
         headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(10000),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
       });
-      if (!res.ok) return;
+      if (signal?.aborted || !res.ok) return;
       const json = (await res.json()) as { replies?: Record<string, unknown>[] };
       setReplyHistory((json.replies ?? []).map((r) => ({ ...r, key: String(r.id) })));
     } catch {
@@ -412,16 +413,10 @@ export function useApprovals(options: UseApprovalsOptions = {}): UseApprovalsRes
     }
   }, [deploymentId]);
 
-  useEffect(() => {
-    fetchReplyDrafts();
-    fetchReplyHistory();
-    const interval = setInterval(fetchReplyDrafts, REPLY_DRAFT_POLL_MS);
-    const historyInterval = setInterval(fetchReplyHistory, REPLY_DRAFT_POLL_MS * 2);
-    return () => {
-      clearInterval(interval);
-      clearInterval(historyInterval);
-    };
+  const refreshReplies = useCallback(async (signal: AbortSignal) => {
+    await Promise.all([fetchReplyDrafts(signal), fetchReplyHistory(signal)]);
   }, [fetchReplyDrafts, fetchReplyHistory, refreshKey]);
+  useEngineUpdates(deploymentId, refreshReplies);
 
   const dataApprovals = useMemo<ApprovalRequest[]>(() => {
     const out: ApprovalRequest[] = [];
@@ -602,27 +597,26 @@ export function useApprovals(options: UseApprovalsOptions = {}): UseApprovalsRes
     }
     let cancelled = false;
 
-    const fetchAll = async () => {
+    const fetchAll = async (signal: AbortSignal) => {
       try {
         const results = await Promise.all(
-          brainAgentIds.map((agentId) => mastraClient.listSuspendedRuns(agentId)),
+          brainAgentIds.map((agentId) => mastraClient.listSuspendedRuns(agentId, signal)),
         );
-        if (cancelled) return;
+        if (cancelled || signal.aborted) return;
         setMastraApprovals(results.flat());
         setMastraError(null);
       } catch (err) {
-        if (cancelled) return;
+        if (cancelled || signal.aborted) return;
         setMastraError(err instanceof Error ? err.message : "Failed to poll brain approvals");
       } finally {
         if (!cancelled) setMastraLoading(false);
       }
     };
 
-    fetchAll();
-    const interval = setInterval(fetchAll, MASTRA_POLL_INTERVAL_MS);
+    const stop = visiblePoll(fetchAll, MASTRA_POLL_INTERVAL_MS, 0);
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mastraEnabled, brainAgentIdsKey, refreshKey]);
