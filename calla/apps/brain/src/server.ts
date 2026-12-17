@@ -979,7 +979,7 @@ app.get("/agents/:agentId/skills", async (c) => {
       source: sourceByName.get(m.name) ?? "uploaded",
     }));
   } catch (err) {
-    console.warn(
+    console.warn("%s",
       `[calla-brain] agent.listSkills() failed for "${agentId}" — falling back to the store view:`,
       errorMessage(err),
     );
@@ -1199,7 +1199,7 @@ async function bootstrap(): Promise<void> {
       console.error("[calla-brain] deployment config seeding failed (continuing):", errorMessage(err));
     }
   } catch (err) {
-    console.error(
+    console.error("%s",
       `[calla-brain] calla store bootstrap FAILED (${store.kind}: ${store.target}) — ` +
         "audit/approval persistence will retry per call but may error:",
       errorMessage(err),

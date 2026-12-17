@@ -440,6 +440,6 @@ export class BookingStore {
   async audit(kind: BookingAuditKind, entry: Record<string, unknown>): Promise<void> {
     await this.store
       .appendAudit({ agentId: BOOKING_CACHE_AGENT, kind, entry })
-      .catch((err) => console.error(`[booking] audit ${kind} failed:`, err));
+      .catch((err) => console.error("%s", `[booking] audit ${kind} failed:`, err));
   }
 }

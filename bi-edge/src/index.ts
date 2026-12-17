@@ -440,7 +440,7 @@ export class BiEdgeAgent {
       try {
         await handler(env, db as any);
       } catch (e) {
-        console.error(`alarm cron ${name} failed:`, e);
+        console.error("%s", `alarm cron ${name} failed:`, e);
       }
     }
 

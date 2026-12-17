@@ -420,7 +420,7 @@ export function createChannelsApp(deps: ChannelDeps): Hono {
         await adapter.sendMessage(b.chatId, text);
         sent += 1;
       } catch (err) {
-        console.warn(`[channels] test/notify to ${b.platform} failed:`, errorMessage(err));
+        console.warn("%s", `[channels] test/notify to ${b.platform} failed:`, errorMessage(err));
       }
     }
     return c.json({ ok: true, sent, total: list.length });

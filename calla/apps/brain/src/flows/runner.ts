@@ -383,7 +383,7 @@ async function syncLeadOnCompletion(
       research: JSON.stringify(research),
     });
     if (!res.ok) {
-      console.warn(
+      console.warn("%s",
         `[flows] lead patch failed for "${run.leadKey}" (missing=${res.missing}):`,
         res.error ?? "unknown",
       );

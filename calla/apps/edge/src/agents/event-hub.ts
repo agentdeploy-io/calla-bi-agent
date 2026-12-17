@@ -667,7 +667,7 @@ export class CallaEventHub extends DurableObject<Env> {
     } catch (err) {
       // Defence in depth: workerd accepts 1013/4001 (verified), but a runtime
       // that rejects a reserved code must still hang up cleanly.
-      console.log(`[calla] event hub close(${code}) failed, using 1000:`, err);
+      console.log("%s", `[calla] event hub close(${code}) failed, using 1000:`, err);
       try {
         server.close(1000, reason);
       } catch {

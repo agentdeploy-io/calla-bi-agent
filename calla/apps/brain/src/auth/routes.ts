@@ -149,7 +149,7 @@ async function audit(
   try {
     await store.appendAudit({ agentId: null, kind, entry });
   } catch (err) {
-    console.error(`[calla-brain] auth audit (${kind}) failed:`, err);
+    console.error("%s", `[calla-brain] auth audit (${kind}) failed:`, err);
   }
 }
 

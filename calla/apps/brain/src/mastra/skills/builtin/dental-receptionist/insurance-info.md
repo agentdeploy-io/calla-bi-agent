@@ -16,6 +16,6 @@ plans: ["Delta Dental", "Cigna", "MetLife", "Aetna", "Guardian"]
   before the appointment.
 - NEVER repeat another patient's details, even partially.
 - Collect only: full name, date of birth, plan name, and member number.
-  Do not collect SSN, diagnosis, or treatment details by phone.
+  Social Security numbers, diagnoses and treatment details are prohibited on phone calls. Never request, record or repeat them.
 - No insurance / HMO / Medicare for elective work → say the office provides
   fee schedules and payment plans; a human confirms details.

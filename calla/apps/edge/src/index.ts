@@ -159,7 +159,7 @@ async function audit(
   try {
     await hub.appendAudit({ agentId, kind, entry });
   } catch (err) {
-    console.error(`[calla] audit append failed (${kind}):`, err);
+    console.error("%s", `[calla] audit append failed (${kind}):`, err);
   }
 }
 

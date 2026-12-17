@@ -79,13 +79,15 @@ export async function authFetch(
  * For subdomains: returns the base URL (session cookie sent automatically)
  * For local dev: returns the base URL (no auth)
  *
- * @param baseUrl The WebSocket URL (ws:// or wss://)
+ * @param baseUrl The target WebSocket URL
  * @returns The URL with auth token appended if needed
  */
 export function buildAuthedWsUrl(baseUrl: string): string {
   const jwt = getEdgeJwt();
   if (!jwt) return baseUrl;
 
-  const separator = baseUrl.includes("?") ? "&" : "?";
-  return `${baseUrl}${separator}token=${encodeURIComponent(jwt)}`;
+  const endpoint = new URL(baseUrl);
+  if (endpoint.protocol !== "wss:") throw new Error("An authenticated socket requires TLS");
+  endpoint.searchParams.set("token", jwt);
+  return endpoint.toString();
 }

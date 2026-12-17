@@ -471,7 +471,7 @@ export function createBookingApp(deps: BookingAppDeps): Hono {
             }
           }
         } catch (err) {
-          console.warn(`[booking] ${provider} push registration failed:`, errorMessage(err));
+          console.warn("%s", `[booking] ${provider} push registration failed:`, errorMessage(err));
         }
       }
 
@@ -494,7 +494,7 @@ export function createBookingApp(deps: BookingAppDeps): Hono {
       );
     } catch (err) {
       const detail = err instanceof BookingApiError ? err.detail ?? err.message : errorMessage(err);
-      console.error(`[booking] ${provider} OAuth callback failed:`, detail);
+      console.error("%s", `[booking] ${provider} OAuth callback failed:`, detail);
       return c.html(
         page(
           "Connection failed",

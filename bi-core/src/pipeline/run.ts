@@ -306,7 +306,7 @@ export async function runVerticalPack(
           stats.totalFailed += result.failed;
         } catch (err: any) {
           stats.totalFailed += batch.length;
-          console.error(`[vertical] sync failed for ${country}:`, err);
+          console.error("%s", `[vertical] sync failed for ${country}:`, err);
         }
       }
       cb.progress({ stage: "sync", done: leads.length, total: leads.length, detail: "synced" });

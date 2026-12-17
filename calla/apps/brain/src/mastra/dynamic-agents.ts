@@ -114,7 +114,7 @@ function attachToMastra(agent: Agent, key: string): void {
     ownedMastraKeys.add(key);
   } catch (err) {
     // Non-fatal: server.ts resolveAgent consults our own registry FIRST.
-    console.warn(
+    console.warn("%s",
       `[calla-brain] dynamic agent "${key}" not attached to the mastra registry ` +
         `(still resolvable via the dynamic factory):`,
       err,
@@ -168,7 +168,7 @@ export async function resolveDynamicAgent(agentId: string): Promise<Agent | null
     attachToMastra(agent, config.agentId);
     return agent;
   } catch (err) {
-    console.error(`[calla-brain] resolveDynamicAgent(${agentId}) failed:`, err);
+    console.error("%s", `[calla-brain] resolveDynamicAgent(${agentId}) failed:`, err);
     return null;
   }
 }

@@ -355,7 +355,7 @@ async function audit(
   try {
     await store.appendAudit({ agentId: LEADFORM_CACHE_AGENT, kind, entry });
   } catch (err) {
-    console.warn(`[channels:facebook] appendAudit(${kind}) failed:`, errorMessage(err));
+    console.warn("%s", `[channels:facebook] appendAudit(${kind}) failed:`, errorMessage(err));
   }
 }
 

@@ -24,6 +24,8 @@ COPY --from=build /app/shared ./shared
 COPY --from=build /app/apps/brain ./apps/brain
 
 # Persistent user/audit store: LIBSQL_URL=file:/data/local.db (Fly volume).
+RUN mkdir -p /data && chown node:node /data /app
 VOLUME /data
+USER node
 EXPOSE 3000
 CMD ["node", "apps/brain/dist/server.js"]

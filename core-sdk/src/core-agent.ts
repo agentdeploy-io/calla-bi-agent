@@ -96,7 +96,7 @@ export async function executeTask(
     try {
       await agent.onStart(coreCtx);
     } catch (error) {
-      console.error(`[core-sdk] onStart failed for ${agent.name}:`, error);
+      console.error("%s", `[core-sdk] onStart failed for ${agent.name}:`, error);
     }
   }
 
@@ -149,7 +149,7 @@ export async function executeTask(
     try {
       await handler.onRestore(existing, taskCtx);
     } catch (error) {
-      console.error(`[core-sdk] checkpoint restore failed for ${taskId}:`, error);
+      console.error("%s", `[core-sdk] checkpoint restore failed for ${taskId}:`, error);
     }
   }
 

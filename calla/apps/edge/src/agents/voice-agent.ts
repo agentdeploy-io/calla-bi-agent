@@ -739,7 +739,7 @@ export class CallaVoiceAgent extends VoiceAgentBase<Env> {
           outcome = { result: JSON.stringify({ error: `unknown tool: ${call.name}` }) };
       }
     } catch (err) {
-      console.error(`[calla-voice] tool ${call.name} failed:`, err);
+      console.error("%s", `[calla-voice] tool ${call.name} failed:`, err);
       outcome = { result: JSON.stringify({ error: "tool failed — offer to take a message" }) };
     }
     await this.appendAudit(`voice.tool.${call.name}`, {
@@ -1195,7 +1195,7 @@ export class CallaVoiceAgent extends VoiceAgentBase<Env> {
       const hub = this.env.CALLA_EVENTS.getByName("hub");
       await hub.appendAudit({ agentId: `voice:${this.name}`, kind, entry });
     } catch (err) {
-      console.error(`[calla-voice] audit append failed (${kind}):`, err);
+      console.error("%s", `[calla-voice] audit append failed (${kind}):`, err);
     }
   }
 

@@ -297,7 +297,7 @@ export async function proposeSlotsForRep(
         return { slots, provisional: false, timezone };
       }
     } catch (err) {
-      console.warn(
+      console.warn("%s",
         `[booking:routing] provider availability failed for rep "${rep.id}" — proposing provisional slots:`,
         err instanceof Error ? err.message : String(err),
       );

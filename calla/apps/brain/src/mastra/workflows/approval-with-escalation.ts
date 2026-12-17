@@ -108,7 +108,7 @@ async function auditGate(
   try {
     await getCallaStore().appendAudit({ kind, entry });
   } catch (err) {
-    console.warn(`[calla-brain] auditGate(${kind}) failed (non-fatal):`, err);
+    console.warn("%s", `[calla-brain] auditGate(${kind}) failed (non-fatal):`, err);
   }
 }
 

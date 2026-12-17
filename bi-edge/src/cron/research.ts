@@ -68,7 +68,7 @@ export async function researchCron(env: Record<string, unknown>, externalDb?: Da
           await runWriter(db, lead, evidence, env);
           written++;
         } catch (e) {
-          console.error(`[research] writer failed for ${lead.key}:`, e);
+          console.error("%s", `[research] writer failed for ${lead.key}:`, e);
         }
       } catch {
         // research failure is non-fatal

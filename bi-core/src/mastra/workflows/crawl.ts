@@ -271,7 +271,7 @@ const intakeStep = createStep({
           });
           countryCandidates.push(...results);
         } catch (err) {
-          console.error(`[intake] ${country}/${query} failed:`, err);
+          console.error("%s", `[intake] ${country}/${query} failed:`, err);
         }
       }
 
@@ -389,7 +389,7 @@ const verifyStep = createStep({
           const found = await discoverCandidates(candidate.name, { apiKey: braveKey, country: candidate.country }, candidate.city, 5);
           if (found[0]?.url) candidate.website = found[0].url;
         } catch (err) {
-          console.error(`[verify] website discovery ${candidate.key}:`, err);
+          console.error("%s", `[verify] website discovery ${candidate.key}:`, err);
         }
       }
       if (!candidate.website) {
@@ -524,7 +524,7 @@ const extractStep = createStep({
         lead.phones = extraction.phones;
         lead.socials = extraction.socials;
       } catch (err) {
-        console.error(`[extract] failed for ${lead.key}:`, err);
+        console.error("%s", `[extract] failed for ${lead.key}:`, err);
       }
     }
 
@@ -639,7 +639,7 @@ const finalizeStep = createStep({
             stats.totalSynced += result.pushed;
             stats.totalFailed += result.failed;
           } catch (err) {
-            console.error(`[finalize] sync failed for ${country}:`, err);
+            console.error("%s", `[finalize] sync failed for ${country}:`, err);
             stats.totalFailed += countryLeads.length;
           }
           syncDone += 1;

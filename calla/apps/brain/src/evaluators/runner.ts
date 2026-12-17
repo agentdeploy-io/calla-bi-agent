@@ -38,7 +38,7 @@ async function recordEvaluatorError(
       },
     });
   } catch (auditErr) {
-    console.error(
+    console.error("%s",
       `[calla-brain] evaluator ${evaluatorName} failed AND its audit row could not be written:`,
       auditErr,
     );

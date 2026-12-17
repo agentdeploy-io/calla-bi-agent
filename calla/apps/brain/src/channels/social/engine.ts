@@ -118,7 +118,7 @@ async function audit(
   try {
     await deps.store.appendAudit({ agentId: SOCIAL_CACHE_AGENT, kind, entry });
   } catch (err) {
-    console.warn(`[channels:social] appendAudit(${kind}) failed:`, errorMessage(err));
+    console.warn("%s", `[channels:social] appendAudit(${kind}) failed:`, errorMessage(err));
   }
 }
 

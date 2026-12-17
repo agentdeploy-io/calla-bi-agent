@@ -19,7 +19,7 @@ export async function withStore<T>(
   try {
     return await fn(getCallaStore());
   } catch (err) {
-    console.error(`[calla-brain] calla store ${label} failed:`, err);
+    console.error("%s", `[calla-brain] calla store ${label} failed:`, err);
     return undefined;
   }
 }
@@ -235,6 +235,6 @@ export async function recordApprovalDecision(params: ApprovalDecisionInput): Pro
       }),
     );
   } catch (err) {
-    console.error(`[calla-brain] recordApprovalDecision(${params.decision}) failed:`, err);
+    console.error("%s", `[calla-brain] recordApprovalDecision(${params.decision}) failed:`, err);
   }
 }

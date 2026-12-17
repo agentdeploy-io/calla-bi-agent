@@ -427,7 +427,7 @@ export class ConversationStore {
         entry,
       });
     } catch (err) {
-      console.warn(`[conversations] appendAudit(${kind}) failed:`, err);
+      console.warn("%s", `[conversations] appendAudit(${kind}) failed:`, err);
     }
   }
 
@@ -517,7 +517,7 @@ export class ConversationStore {
       await this.touchIndex(indexEntryFor(id, platform, thread, message.text));
       return message;
     } catch (err) {
-      console.warn(`[conversations] record ${message.dir} failed for ${id}:`, err);
+      console.warn("%s", `[conversations] record ${message.dir} failed for ${id}:`, err);
       return null;
     }
   }
@@ -561,7 +561,7 @@ export class ConversationStore {
       });
       return Boolean(on);
     } catch (err) {
-      console.warn(`[conversations] setTakeover(${id}) failed:`, err);
+      console.warn("%s", `[conversations] setTakeover(${id}) failed:`, err);
       return null;
     }
   }
@@ -578,7 +578,7 @@ export class ConversationStore {
   async getThread(id: string): Promise<ConversationThread | null> {
     if (!parseConversationId(id)) return null;
     return this.readThread(id).catch((err) => {
-      console.warn(`[conversations] getThread(${id}) failed:`, err);
+      console.warn("%s", `[conversations] getThread(${id}) failed:`, err);
       return null;
     });
   }
@@ -648,7 +648,7 @@ export class ConversationStore {
       });
       return true;
     } catch (err) {
-      console.warn(`[conversations] link(${id}) failed:`, err);
+      console.warn("%s", `[conversations] link(${id}) failed:`, err);
       return false;
     }
   }
@@ -683,7 +683,7 @@ export class ConversationStore {
       });
       return true;
     } catch (err) {
-      console.warn(`[conversations] deleteThread(${id}) failed:`, err);
+      console.warn("%s", `[conversations] deleteThread(${id}) failed:`, err);
       return false;
     }
   }

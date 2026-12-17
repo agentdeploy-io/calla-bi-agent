@@ -22,5 +22,21 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "vite": "^6.4.6",
+    "zod": "^4.6.6"
+  },
+  "overrides": {
+    "@modelcontextprotocol/client": "^2.3.0",
+    "@modelcontextprotocol/server": "^2.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "miniflare": {
+      "ws": "^8.23.0",
+      "sharp": "^0.35.5",
+      "undici": "^7.30.1"
+    },
+    "semver@6": "^6.3.2",
+    "semver@7": "^7.8.6"
   }
 }

@@ -248,7 +248,7 @@ export class ApprovalNotifier {
         await adapter.sendMessage(b.chatId, card.text, card);
         notified.push({ platform: b.platform, chatId: b.chatId });
       } catch (err) {
-        console.warn(
+        console.warn("%s",
           `[channels:notifier] send to ${b.platform} failed:`,
           errorMessage(err),
         );

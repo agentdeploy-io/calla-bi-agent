@@ -615,7 +615,7 @@ export class CallaEdgeAgent extends Agent<Env, CallaState> {
       const hub = this.env.CALLA_EVENTS.getByName(HUB_NAME);
       await hub.appendAudit({ agentId: this.name, kind, entry });
     } catch (err) {
-      console.error(`[calla] audit append failed (${kind}):`, err);
+      console.error("%s", `[calla] audit append failed (${kind}):`, err);
     }
   }
 }

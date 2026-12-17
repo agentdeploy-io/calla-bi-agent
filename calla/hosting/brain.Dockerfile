@@ -12,5 +12,8 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 COPY --from=build /app/ /app/
 ENV NODE_ENV=production PORT=3000 LIBSQL_URL=file:/data/calla.db
+RUN mkdir -p /data && chown node:node /data /app
+VOLUME /data
+USER node
 EXPOSE 3000
 CMD ["node","apps/brain/dist/server.js"]

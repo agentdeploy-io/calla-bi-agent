@@ -400,6 +400,6 @@ export class FlowStore {
   async audit(kind: FlowAuditKind | string, entry: Record<string, unknown>): Promise<void> {
     await this.store
       .appendAudit({ agentId: FLOWS_CACHE_AGENT, kind, entry })
-      .catch((err) => console.error(`[flows] audit ${kind} failed:`, err));
+      .catch((err) => console.error("%s", `[flows] audit ${kind} failed:`, err));
   }
 }

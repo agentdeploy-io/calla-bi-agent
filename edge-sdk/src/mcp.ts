@@ -97,7 +97,7 @@ export async function connectMcp(
       Object.assign(tools, agent.mcp.getAITools());
     } catch (error) {
       // Log but don't fail — MCP servers are optional
-      console.error(
+      console.error("%s",
         `[AgentDeploy] Failed to connect MCP server ${server.name ?? "unnamed"}:`,
         error instanceof Error ? error.message : String(error),
       );
