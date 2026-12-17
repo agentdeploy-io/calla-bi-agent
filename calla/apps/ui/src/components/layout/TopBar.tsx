@@ -36,6 +36,10 @@ function useBreadcrumbs(route: Route): Array<{ label: string; path?: string }> {
     switch (route.view) {
       case "fleet":
         return [{ label: "Fleet" }];
+      case "operations":
+        return [{ label: "Operations" }];
+      case "calls":
+        return [{ label: "Calls" }];
       case "data":
         return [{ label: "Data" }];
       case "inbox":

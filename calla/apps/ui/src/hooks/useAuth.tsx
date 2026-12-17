@@ -139,7 +139,10 @@ interface SessionApiResponse {
  */
 async function verifySession(signal?: AbortSignal): Promise<{ user: AuthUser; token: string } | null> {
   try {
-    const response = await fetch(`${MARKETPLACE_URL}/api/edge/session`, {
+    const endpoint = AUTH_MODE === "purchase" ? "/api/edge/session" : `${MARKETPLACE_URL}/api/edge/session`;
+    const response = await fetch(endpoint, {
+      cache: "no-store",
+      redirect: "error",
       method: "GET",
       signal,
       credentials: "include", // send better-auth.session_token cookie
@@ -483,7 +486,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // (default 7 days) and verified on focus, so a 15s poll would only add load.
   React.useEffect(() => {
     if (AUTH_DISABLED) return;
-    if (AUTH_MODE === "standalone") return;
+    if (AUTH_MODE === "standalone" || AUTH_MODE === "purchase") return;
     return visiblePoll(checkAuth, AUTH_CHECK_INTERVAL_MS);
   }, [checkAuth]);
 
@@ -579,6 +582,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
+    if (AUTH_MODE === "purchase") {
+      void fetch("/__ad_logout", { method: "POST", credentials: "same-origin", redirect: "error" })
+        .then((r) => { if (r.ok) window.close(); })
+        .catch(() => undefined)
+        .finally(() => void checkAuth());
+      return;
+    }
+
     // Clear local edge JWT if on custom domain
     if (usingCustomDomain) {
       clearEdgeJwt();
@@ -599,7 +610,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const returnUrl = window.location.href;
       window.location.href = buildLoginUrl(returnUrl);
     }
-  }, [usingCustomDomain]);
+  }, [usingCustomDomain, checkAuth]);
 
   const contextValue = React.useMemo<AuthContextValue>(
     () => ({ ...state, refresh, logout, authMode: AUTH_MODE, login, register }),

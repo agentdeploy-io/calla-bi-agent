@@ -192,7 +192,8 @@ export function applyBrandAccent(): void {
  *   - "marketplace" → agentdeploy.io subdomain cookie OR custom-domain token
  *                     exchange (the existing hosted flows)
  */
-export type AuthMode = "disabled" | "standalone" | "marketplace";
+// Purchase hosts validate the HttpOnly runtime cookie on every request.
+export type AuthMode = "disabled" | "standalone" | "marketplace" | "purchase";
 
 function isLocalhostHostname(): boolean {
   const hostname = typeof window !== "undefined" ? window.location.hostname : "";
@@ -227,7 +228,7 @@ export function getAuthMode(): AuthMode {
   )
     .trim()
     .toLowerCase();
-  if (explicit === "disabled" || explicit === "standalone" || explicit === "marketplace") {
+  if (explicit === "disabled" || explicit === "standalone" || explicit === "marketplace" || explicit === "purchase") {
     return explicit;
   }
 

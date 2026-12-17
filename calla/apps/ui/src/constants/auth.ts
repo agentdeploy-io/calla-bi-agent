@@ -148,7 +148,7 @@ export function isAgentDeploySubdomain(): boolean {
  */
 export function isCustomDomain(): boolean {
   if (typeof window === "undefined") return false;
-  if (AUTH_DISABLED) return false;
+  if (AUTH_DISABLED || AUTH_MODE === "purchase") return false;
   if (isAgentDeploySubdomain()) return false;
   return true;
 }

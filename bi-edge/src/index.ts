@@ -316,7 +316,7 @@ export class BiEdgeAgent {
     }
 
     if (url.pathname === "/cmd/scrapers" || url.pathname.startsWith("/cmd/scrapers/")) {
-      return withCors(await this.handleScrapers(request, env));
+      return withCors(await BiEdgeAgent.handleScrapers(request, env));
     }
 
     if (url.pathname === "/cmd/settings") {
@@ -799,7 +799,7 @@ export class BiEdgeAgent {
    *   GET  /cmd/scrapers → {scrapers: [{id, description, createdAt}]}
    *   DELETE /cmd/scrapers/:id → remove
    */
-  private async handleScrapers(request: Request, env: Record<string, unknown>): Promise<Response> {
+  static async handleScrapers(request: Request, env: Record<string, unknown>): Promise<Response> {
     const coreUrl = String(env.AD_CORE_URL ?? env.CORE_URL ?? "").replace(/\/$/, "");
     if (!coreUrl) return json({ error: "CORE_URL not configured" }, 503);
     const pathname = new URL(request.url).pathname;
@@ -1175,6 +1175,12 @@ export default {
         worker: "bi-edge",
         version: "0.1.0",
       }));
+    }
+
+    // Read-only scraper requests have no SQLite dependency. Mutations
+    // stay on the object so connected clients receive invalidations.
+    if (request.method === "GET" && (url.pathname === "/cmd/scrapers" || url.pathname.startsWith("/cmd/scrapers/"))) {
+      return withCors(await BiEdgeAgent.handleScrapers(request, env));
     }
 
     if (url.pathname === "/cmd/crawl-status") {

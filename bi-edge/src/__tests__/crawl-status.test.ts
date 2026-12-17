@@ -28,3 +28,12 @@ it("distinguishes missing configuration from a failed Core", async () => {
   expect(await (await poll({ CORE_URL: "https://legacy.invalid" })).json()).toEqual({ available: false, error: "core 503" });
   expect(outbound).toHaveBeenCalledTimes(1);
 });
+
+it("reads the scraper list directly from the paired Core without opening a facet", async () => {
+  const outbound = vi.fn(async () => Response.json({ scrapers: [] }));
+  vi.stubGlobal("fetch", outbound);
+  const response = await worker.fetch(new Request("https://agent.invalid/cmd/scrapers"),
+    { AD_CORE_URL: "https://paired.invalid" } as Env, {} as ExecutionContext);
+  expect(await response.json()).toEqual({ scrapers: [] });
+  expect(outbound).toHaveBeenCalledWith("https://paired.invalid/v1/scrapers", expect.objectContaining({ method: "GET" }));
+});

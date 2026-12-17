@@ -1760,7 +1760,7 @@ export function OperationsSection({ onNavigate }: { onNavigate: (path: string) =
 
   const lastRun: CrawlRunEntry | undefined = runs[0];
   const lastRunAt = lastRun?.started_at ?? lastRun?.startedAt ?? null;
-  const coreConfigured = !!secrets?.CORE_URL;
+  const coreConfigured = secrets === null ? null : !!secrets.CORE_URL;
 
   const setPausedState = async (value: boolean) => {
     if (!deploymentId) return;

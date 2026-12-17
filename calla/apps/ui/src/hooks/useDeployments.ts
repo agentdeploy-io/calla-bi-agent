@@ -20,6 +20,7 @@ import { useState, useEffect, useCallback } from "react";
 import { type AgentRegistryEntry, CALLA_DEV_AGENTS } from "@/constants/agents";
 import {
   AUTH_DISABLED,
+  AUTH_MODE,
   DEPLOYMENT_API_URL,
   EDGE_JWT_STORAGE_KEY,
   LEGACY_EDGE_JWT_STORAGE_KEY,
@@ -185,6 +186,18 @@ export function useDeployments(): UseDeploymentsResult {
           );
         }
 
+        if (AUTH_MODE === "purchase") {
+          const { agents } = await response.json() as { agents: AgentRegistryEntry[] };
+          if (cancelled) return;
+          if (!Array.isArray(agents) || !agents.length || agents.some((agent) =>
+            !/^[a-zA-Z0-9_-]+$/.test(agent.id) || typeof agent.wsPath !== "string" ||
+            (agent.wsPath && !agent.wsPath.startsWith("/agents/")))) {
+            throw new Error("Invalid purchase deployment registry");
+          }
+          setAgents(agents);
+          setError(null);
+          return;
+        }
         const data: DeploymentsApiResponse = await response.json();
         if (cancelled) return;
 

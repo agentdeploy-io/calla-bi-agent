@@ -1,3 +1,4 @@
+import { AUTH_MODE } from "@/constants/auth";
 import { visiblePoll } from "@/lib/visible-poll";
 /**
  * useAgentHealth Hook
@@ -64,7 +65,9 @@ export function useAgentHealth(
       // through it (the JWT gate keeps /health public, and the console
       // proxy attaches a minted token regardless).
       let healthUrl: string | null = null;
-      if (agent.port > 0) {
+      if (AUTH_MODE === "purchase") {
+        healthUrl = `/state/${encodeURIComponent(agent.id)}`;
+      } else if (agent.port > 0) {
         const protocol = window.location.protocol === "https:" ? "https:" : "http:";
         healthUrl = `${protocol}//${window.location.host}/health/${agent.port}`;
       } else {
