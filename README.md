@@ -38,25 +38,6 @@ edit.
 Full step-by-step (SPF/DKIM, IMAP relay, go-live, runbook):
 **[`calla/README.md`](./calla/README.md)** → *Buyer setup*.
 
-## Managed console from 1.0.3
-
-Open the hosted agent from your purchase. Inbox, Leads and Operations
-use the deployed engine on the same origin. AgentDeploy handles sign-in.
-The separate self-hosted setup in `calla/` includes the additional brain
-and its screens. These require their own services.
-
-To release the managed edition, start with the regular bundled bi-edge
-engine at `bi-edge/dist/worker.mjs` and stage the managed workspace from
-the repository root. Choose a new directory outside the checkout.
-
-```bash
-python3 managed-console/package.py ../calla-release.zip
-```
-
-The packaging script stages the managed source and lockfiles, runs
-`npm ci` and `npm run build`, and includes the hosted Worker at the release
-entry point. See [the managed guide](./managed-console/README.md).
-
 ## Local development
 
 ```bash

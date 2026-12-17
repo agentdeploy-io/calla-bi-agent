@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:hosted": "vite build --mode hosted --config vite.hosted.mjs && node scripts/bundle-hosted.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "deploy": "npm run build && npx wrangler pages deploy dist",

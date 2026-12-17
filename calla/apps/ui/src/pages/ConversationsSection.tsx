@@ -276,7 +276,7 @@ const FlowRunCard: React.FC<{
       {answers.length > 0 && (
         <details className="group rounded-md border border-border bg-surface-canvas" open>
           <summary className="cursor-pointer select-none px-2.5 py-1.5 text-[0.6875rem] font-medium text-muted-foreground hover:text-foreground">
-            Q&amp;A · {answers.length} answer{answers.length === 1 ? "" : "s"}
+            Q&A · {answers.length} answer{answers.length === 1 ? "" : "s"}
           </summary>
           <dl className="space-y-1.5 border-t border-border px-2.5 py-2">
             {answers.map(([field, value]) => {

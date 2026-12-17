@@ -131,8 +131,3 @@ export function useConsoleApprovals(): UseApprovalsResult {
   }
   return ctx;
 }
-
-export function HostedApprovals({ children }: { children: ReactNode }) {
-  const approvals = useApprovals({ deploymentId: "current", brainAgentIds: [], eventsEnabled: false });
-  return <ApprovalsContext.Provider value={approvals}>{children}</ApprovalsContext.Provider>;
-}

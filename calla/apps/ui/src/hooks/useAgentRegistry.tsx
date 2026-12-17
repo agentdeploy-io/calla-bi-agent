@@ -56,16 +56,3 @@ export function useAgentRegistry(): AgentRegistryContextValue {
   }
   return ctx;
 }
-
-// The gate has already selected and authorized exactly one tenant.
-export function HostedRegistry({ children }: { children: ReactNode }) {
-  const agent: AgentRegistryEntry = {
-    id: "current", name: "Calla", description: "Lead generation", icon: "inbox",
-    kind: "api", runtime: "edge", wsPath: "", port: 443, supportsChat: false,
-    hasCron: true, capabilities: [],
-  };
-  return <AgentRegistryContext.Provider value={{
-    agents: [agent], loading: false, error: null, refetch: () => {},
-    getAgentById: id => id === agent.id ? agent : undefined,
-  }}>{children}</AgentRegistryContext.Provider>;
-}
