@@ -1,3 +1,4 @@
+import { fetchCore } from "./paired-core.js";
 import { EngineEvents } from "./engine-events.js";
 /// <reference types="@cloudflare/workers-types" />
 
@@ -754,7 +755,7 @@ export class BiEdgeAgent {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 10_000);
       try {
-        const res = await fetch(`${coreUrl}/v1/sources/test`, {
+        const res = await fetchCore(env, "/v1/sources/test", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ vertical, source: body.source }),
@@ -775,7 +776,7 @@ export class BiEdgeAgent {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 5_000);
       try {
-        const res = await fetch(`${coreUrl}/v1/sources/test/${m[1]}`, { signal: ctrl.signal });
+        const res = await fetchCore(env, `/v1/sources/test/${m[1]}`, { signal: ctrl.signal });
         if (!res.ok) return json({ error: `core ${res.status}` }, res.status === 404 ? 404 : 502);
         return json((await res.json()) as object);
       } catch (e) {
@@ -812,7 +813,7 @@ export class BiEdgeAgent {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), timeoutMs);
       try {
-        const res = await fetch(`${coreUrl}${path}`, {
+        const res = await fetchCore(env, path, {
           method,
           headers: { "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
@@ -1149,7 +1150,7 @@ async function crawlStatus(env: Env): Promise<Response> {
   const origin = (env.AD_CORE_URL ?? env.CORE_URL ?? "").replace(/\/$/, "");
   if (!origin) return json({ available: false, error: "CORE_URL not configured" });
   try {
-    const response = await fetch(`${origin}/status`, {
+    const response = await fetchCore(env, "/status", {
       signal: AbortSignal.timeout(3000),
       redirect: "manual",
     });

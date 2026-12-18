@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 
+import { fetchCore } from "../paired-core.js";
 import Database from "better-sqlite3";
 import type DatabaseType from "better-sqlite3";
 import {
@@ -112,7 +113,7 @@ export async function crawlCron(
     }
 
     try {
-      const res = await fetch(`${coreUrl.replace(/\/$/, "")}/v1/handoff`, {
+      const res = await fetchCore(env, "/v1/handoff", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

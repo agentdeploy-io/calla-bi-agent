@@ -13,7 +13,7 @@ it("polls beyond the facet budget without opening the Durable Object", async () 
   const outbound = vi.fn(async () => Response.json({ phase: "idle" }));
   vi.stubGlobal("fetch", outbound);
   for (let i = 0; i < 105; i++) {
-    const response = await poll({ AD_CORE_URL: "https://paired.invalid/", CORE_URL: "https://unused.invalid" });
+    const response = await poll({ AD_HYBRID_SYNC_SECRET: "test-pair", AD_CORE_URL: "https://paired.invalid/", CORE_URL: "https://unused.invalid" });
     expect(await response.json()).toEqual({ available: true, phase: "idle" });
   }
   expect(outbound).toHaveBeenCalledTimes(105);
@@ -33,7 +33,7 @@ it("reads the scraper list directly from the paired Core without opening a facet
   const outbound = vi.fn(async () => Response.json({ scrapers: [] }));
   vi.stubGlobal("fetch", outbound);
   const response = await worker.fetch(new Request("https://agent.invalid/cmd/scrapers"),
-    { AD_CORE_URL: "https://paired.invalid" } as Env, {} as ExecutionContext);
+    { AD_HYBRID_SYNC_SECRET: "test-pair", AD_CORE_URL: "https://paired.invalid" } as Env, {} as ExecutionContext);
   expect(await response.json()).toEqual({ scrapers: [] });
   expect(outbound).toHaveBeenCalledWith("https://paired.invalid/v1/scrapers", expect.objectContaining({ method: "GET" }));
 });

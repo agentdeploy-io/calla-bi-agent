@@ -31,18 +31,7 @@ async function brain(req,url,env) {
 async function engine(req,url,env) {
   const path=url.pathname.replace(/^\/d\/[a-zA-Z0-9_-]+(?=\/cmd\/)/,'')
   if(!path.startsWith('/cmd/'))return deny(404)
-  // These reads do not need tenant SQLite or its long-lived loader context.
-  if(req.method==='GET' && env.CORE_URL && ['/cmd/crawl-status','/cmd/scrapers'].includes(path)){
-    const status=path==='/cmd/crawl-status'
-    try {
-      const r=await fetch(new URL(status?'/status':'/v1/scrapers',env.CORE_URL),{
-        redirect:'manual',signal:AbortSignal.timeout(10000)
-      })
-      if(!r.ok)return status?json({available:false,error:'core '+r.status}):deny(r.status)
-      const data=await r.json()
-      return json(status?{...data,available:true}:data)
-    } catch {return status?json({available:false,error:'Core unavailable'}):deny(502)}
-  }
+  // The paired engine owns Core authentication for reads and mutations.
   url.pathname=path
   const headers=new Headers(req.headers)
   for(const name of ['cookie','authorization','x-calla-token'])headers.delete(name)

@@ -1,3 +1,4 @@
+import { allowsCoreRequest } from "./paired-access.js";
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { mastra } from "./mastra/index.js";
@@ -283,6 +284,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   if (req.method === "GET" && p === "/health") {
     return json(res, 200, { status: "ok", runtime: "bi-core", port: PORT });
+  }
+
+  const sync = req.headers["x-ad-sync"];
+  if (!allowsCoreRequest(process.env, typeof sync === "string" ? sync : undefined)) {
+    return json(res, 403, { error: "Core access denied" });
   }
 
   if (req.method === "GET" && p === "/status") {

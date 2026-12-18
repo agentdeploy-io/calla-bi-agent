@@ -20,7 +20,6 @@
   ],
   "vars": {
     "PURCHASE_CHAT": "1",
-    "CORE_URL": "https://crawler.example.invalid",
     "ENVIRONMENT": "production",
     "BRAIN_URL": "https://brain.example.invalid",
     "AGENT_IDS": "[\"supervisor\",\"qualifier\",\"researcher\",\"writer\",\"outreach\",\"crawler\",\"orchestrator\"]"
