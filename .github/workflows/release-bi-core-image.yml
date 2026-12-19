@@ -21,6 +21,9 @@ permissions:
 
 jobs:
   build-push:
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      name: ${{ steps.meta.outputs.name }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -43,10 +46,12 @@ jobs:
           if [ -z "$TAG" ]; then
             TAG="${GITHUB_REF_NAME#bi-core-v}"
           fi
+          echo "name=ghcr.io/$(echo "$REPO" | tr 'A-Z' 'a-z')" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/$(echo "$REPO" | tr 'A-Z' 'a-z'):$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Build and push
+        id: build
         uses: docker/build-push-action@0adf9959216b96bec444f325f1e493d4aa344497 # v6.14.0
         with:
           context: .
@@ -60,13 +65,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_TAG: ${{ steps.meta.outputs.tag }}
-          IMAGE: ${{ steps.meta.outputs.image }}
+          IMAGE: ${{ steps.meta.outputs.name }}@${{ steps.build.outputs.digest }}
         run: |
           # Type-based endpoint (no package-ID lookup needed):
           # PATCH /orgs/{owner}/packages/{package_type}/{name} — package_type
           # for container images is the singular "container" (not "containers").
           set +e
-          PKG_NAME="${IMAGE%%:*}"
+          PKG_NAME="${IMAGE%%@*}"
           PKG_NAME="${PKG_NAME##*/}"
           # Diagnostic: what does this token actually see? (scope/role failure
           # on org package APIs returns 404, so print the listing explicitly.)
@@ -107,7 +112,7 @@ jobs:
 
       - name: Smoke-test the pushed image (Supervisor Protocol v1)
         env:
-          IMAGE: ${{ steps.meta.outputs.image }}
+          IMAGE: ${{ steps.meta.outputs.name }}@${{ steps.build.outputs.digest }}
         run: |
           docker pull "$IMAGE"
           docker run -d --name bicore-smoke -p 18080:8080 \
@@ -124,3 +129,25 @@ jobs:
             http://127.0.0.1:18080/tasks -d '{}')
           [ "$CODE" = "400" ]
           echo "image conformance smoke passed"
+
+  attest:
+    needs: build-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      packages: write
+    steps:
+      - uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Sign tested Core image provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: ${{ needs.build-push.outputs.name }}
+          subject-digest: ${{ needs.build-push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
