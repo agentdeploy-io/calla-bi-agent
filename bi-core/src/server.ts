@@ -190,9 +190,7 @@ async function runAgentGenerate(taskId: string, messages: CoreMessage[]): Promis
 }
 
 function createWorkflowTask(prefix: string, payload: Record<string, unknown> = {}): SupervisorTask {
-  seq += 1;
-  const taskId = `${prefix}-${seq}`;
-  return supervisor.createTask({ taskType: prefix, payload }, taskId);
+  return supervisor.createTask({ taskType: prefix, payload });
 }
 
 // Protocol taskType → Mastra workflow mapping. Unknown types are simulated
@@ -292,7 +290,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   if (req.method === "GET" && p === "/status") {
-    const active = [...tasks.values()].some((t) => !["succeeded", "failed", "cancelled", "expired"].includes(t.state));
+    const active = supervisor.activeCount() > 0;
     return json(res, 200, {
       phase: active ? "busy" : "idle",
       cpuPct: Math.round(adControlPlane.cpuPct() * 10) / 10,
@@ -722,6 +720,7 @@ async function bootstrapControlPlane(): Promise<void> {
 }
 
 const restored = supervisor.load();
+supervisor.recoverInterrupted();
 if (restored > 0) console.log(`[bi-core] restored ${restored} task(s) from supervisor ledger`);
 
 server.listen(PORT, () => {

@@ -40,6 +40,30 @@ describe("Supervisor Protocol v1 — ledger", () => {
     return new SupervisorLedger({ dataDir: tempDir, ...(opts ?? {}) });
   }
 
+  it("reconciles an interrupted boot without replaying work or losing checkpoints", () => {
+    const original = ledger();
+    const stopped = original.createTask({ taskType: "crawl" }, "crawl-1");
+    original.markRunning(stopped.id);
+    const saved = original.createTask({ taskType: "crawl", payload: { step: 7 } });
+    original.markRunning(saved.id);
+    original.writeCheckpoint(saved, { moveState: false });
+    const waiting = original.createTask({ taskType: "approval" });
+    original.transition(waiting, "awaiting_input");
+    const fresh = ledger();
+    expect(fresh.load()).toBe(3);
+    fresh.recoverInterrupted();
+    expect(fresh.activeCount()).toBe(0);
+    expect(fresh.getTask(stopped.id)?.state).toBe("failed");
+    expect(fresh.getTask(saved.id)?.state).toBe("checkpointed");
+    expect(fresh.getTask(waiting.id)?.state).toBe("awaiting_input");
+    const again = ledger();
+    again.load();
+    again.recoverInterrupted();
+    expect(again.getTask(stopped.id)?.transitions).toEqual(fresh.getTask(stopped.id)?.transitions);
+    expect(again.resume(saved.id).payload).toEqual({ step: 7 });
+    expect(again.activeCount()).toBe(1);
+  });
+
   describe("C2: valid task enqueue", () => {
     it("accepts a valid task, returns queued with a non-empty id and an initial transition", () => {
       const s = ledger();

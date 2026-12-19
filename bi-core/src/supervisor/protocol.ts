@@ -151,7 +151,18 @@ export class SupervisorLedger {
   }
 
   activeCount(): number {
-    return [...this.tasks.values()].filter((t) => !TERMINAL_STATES.includes(t.state)).length;
+    return [...this.tasks.values()].filter(t => t.state === "running" || t.state === "resumed" || t.state === "queued").length;
+  }
+
+  /** Run once, after loading the complete ledger and before accepting traffic.
+   * In-process work cannot survive a VM exit. Preserve checkpoints for explicit
+   * resume and never replay an operation with unknown external side effects. */
+  recoverInterrupted(): void {
+    for (const task of this.tasks.values()) {
+      if (!["running", "queued", "resumed"].includes(task.state)) continue;
+      if (this.hasCheckpoint(task.id)) this.transition(task, "checkpointed");
+      else this.fail(task.id, "Runtime stopped before completion. Review side effects before retrying.");
+    }
   }
 
   /** Strict validation + enqueue. Throws InvalidTaskError → 400. */
