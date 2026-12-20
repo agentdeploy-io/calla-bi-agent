@@ -1,0 +1,98 @@
+name: Sign Calla application and brain
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/calla-paired-core-105]
+    paths: ['calla/**', '.github/workflows/release-calla-components.yml']
+    tags: ['calla-v*']
+permissions: {}
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.pack.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - id: pack
+        working-directory: calla
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w @calla/shared
+          out=$(mktemp -d)
+          npm run build -w @calla/ui -- --outDir "$out/ui" --sourcemap false
+          (cd apps/edge && ../../node_modules/.bin/wrangler deploy --dry-run --outdir "$out/edge")
+          node_modules/.bin/esbuild apps/ui/src/constants/agents.ts --format=esm --bundle --platform=browser --outfile="$out/metadata.mjs"
+          node hosting/build.mjs "$out/ui" "$out/edge/index.js" "$out/metadata.mjs" "$out/app"
+          cd "$out/app"
+          for file in application.mjs assets.mjs edge.mjs metadata.mjs; do node --check "$file"; done
+          tar --mtime=@0 --owner=0 --group=0 -cf "$GITHUB_WORKSPACE/calla-application.tar" application.mjs assets.mjs edge.mjs metadata.mjs
+          echo "digest=sha256:$(sha256sum "$GITHUB_WORKSPACE/calla-application.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: calla-application
+          path: calla-application.tar
+          if-no-files-found: error
+  brain:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        uses: docker/build-push-action@0adf9959216b96bec444f325f1e493d4aa344497 # v6.14.0
+        id: build
+        with:
+          context: calla
+          file: calla/hosting/brain.Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository }}:brain-${{ github.sha }}
+      - env:
+          IMAGE: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+        run: |
+          key=$(openssl rand -hex 32)
+          docker run -d -p 127.0.0.1:13000:3000 -e CALLA_PURCHASE_ONLY=1 -e CALLA_TOKEN="$key" "$IMAGE"
+          url=http://127.0.0.1:13000
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 "$url/health" | jq -e '.ok and .service=="calla-brain"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/")" = 401
+          curl -fsS -H "Authorization: Bearer $key" "$url/" >/dev/null
+  attest:
+    needs: [application, brain]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ needs.brain.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: calla-application.tar
+          subject-digest: ${{ needs.application.outputs.digest }}
+          create-storage-record: false
